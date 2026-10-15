@@ -12,7 +12,7 @@
 (define-public claude-code
   (package
     (name "claude-code")
-    (version "2.1.258")
+    (version "2.1.293")
     (source
      (origin
        (method url-fetch)
@@ -20,7 +20,7 @@
              "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64"
              "/-/claude-code-linux-x64-" version ".tgz"))
        (sha256
-        (base32 "0lyp7wzjxp4qmf6pm5agn7y002zvrs33kk827xhrp8klmqhqlzq3"))))
+        (base32 "03ypywhwynxk0lx37gl2klxqi4bbd5kqkhfzynh1zpp9m516hvbv"))))
     (build-system copy-build-system)
     (arguments
      (list
@@ -51,6 +51,8 @@
                     (format port "#!~a/bin/bash~%" bash)
                     (format port "export SSL_CERT_DIR=~a~%" certs)
                     (format port "export SSL_CERT_FILE=~a~%" ca-file)
+                    (format port "mcp=\"${XDG_CONFIG_HOME:-$HOME/.config}/claude-code/mcp.json\"~%")
+                    (format port "[ -r \"$mcp\" ] && set -- --mcp-config=\"$mcp\" \"$@\"~%")
                     (format port "exec ~a --library-path ~a ~a \"$@\"~%"
                             loader libpath real)))
                 (chmod wrapper #o555)))))))

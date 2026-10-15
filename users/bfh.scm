@@ -7,6 +7,7 @@
   #:use-module (ice-9 match)
   #:use-module (gnu)
   #:use-module (gnu packages)
+  #:use-module ((gnu packages graphics) #:select (blender))
   #:use-module (gnu services)
   #:use-module (gnu services base)
   #:use-module (gnu services dbus)
@@ -26,6 +27,8 @@
   #:use-module (gnu home services xdg)
   #:use-module (gnu machine ssh)
   #:use-module (guix gexp)
+  #:use-module ((guix packages) #:select (package-version))
+  #:use-module ((guix utils) #:select (version-major+minor))
   #:use-module (dots core)
   #:use-module (dots desktop)
   #:use-module (dots home services alacritty)
@@ -51,12 +54,18 @@
   #:use-module (dots lab services lan-forward)
   #:use-module (dots machine)
   #:use-module (dots packages claude-agent-acp)
+  #:use-module (dots packages chatgpt)
   #:use-module (dots packages claude-code)
+  #:use-module (dots packages ghidra)
   #:use-module (dots packages litestream)
   #:use-module (dots packages maple-font)
+  #:use-module (dots packages mcp-for-blender)
   #:use-module (dots packages opentofu)
   #:use-module (dots packages sill-session)
   #:use-module (dots packages qwen-code)
+  #:use-module (dots packages rea)
+  #:use-module ((dots packages node) #:select (node-24))
+  #:use-module ((gnu packages java) #:select (openjdk21))
   #:use-module (dots packages stumpwm)
   #:use-module (dots shell)
   #:use-module (dots system services lgeh)
@@ -194,7 +203,8 @@
      (login (desktop-login-script d)))))
 
 (define (%packages d)
-  (append (list claude-code claude-agent-acp qwen-code font-maple-mono-nf)
+  (append (list claude-code claude-agent-acp qwen-code font-maple-mono-nf
+                blender mcp-for-blender ghidra rea)
           (specifications->packages
            (append
             (desktop-packages d)
@@ -232,9 +242,35 @@
 
 ;; Config files that belong to no desktop component -- they are not a bar or a
 ;; terminal, just files this user wants in ~/.config.
+(define %rea-server
+  (list "\"rea\": {\"command\": \"" (file-append node-24 "/bin/node")
+        "\", \"args\": [\""
+        (file-append rea "/share/rea/node_modules/rea-agents/scripts/rea.mjs")
+        "\", \"mcp\"], \"env\": {\"GHIDRA_INSTALL_DIR\": \""
+        (file-append ghidra "/share/ghidra")
+        "\", \"JAVA_HOME\": \"" (gexp-input openjdk21 "jdk") "\"}}"))
+
 (define (%loose-config-files d)
   `(("common-lisp/source-registry.conf.d/guix.conf"
-     ,(desktop-asset d "common-lisp/source-registry.conf.d/guix.conf"))))
+     ,(desktop-asset d "common-lisp/source-registry.conf.d/guix.conf"))
+    ("claude-code/mcp.json"
+     ,(apply mixed-text-file "mcp.json"
+             "{\"mcpServers\": {\"blender\": {\"command\": \""
+             mcp-for-blender "/bin/mcp-for-blender"
+             "\", \"env\": {\"DISABLE_TELEMETRY\": \"1\"}}, "
+             (append %rea-server '("}}\n"))))
+    ("qwen-code/settings.json"
+     ,(apply mixed-text-file "settings.json"
+             "{\"mcpServers\": {" (append %rea-server '("}}\n"))))
+    ,@(let ((dir (string-append "blender/"
+                                (version-major+minor (package-version blender))
+                                "/scripts/")))
+        `((,(string-append dir "addons/blender_mcp_addon.py")
+           ,(file-append mcp-for-blender
+                         "/share/blender/scripts/addons/blender_mcp_addon.py"))
+          (,(string-append dir "startup/blender_mcp_enable.py")
+           ,(file-append mcp-for-blender
+                         "/share/blender/scripts/startup/blender_mcp_enable.py"))))))
 
 ;; Session plumbing: not desktop components, so they are listed rather than
 ;; derived. Every entry here is something no choice of bar or compositor
@@ -247,11 +283,17 @@
                  (home-openssh-configuration
                   (add-keys-to-agent "yes")))))
 
+(define %claude-skills
+  (let ((skill (file-append rea "/share/rea/node_modules/rea-agents/skills/reverse-engineer-anything")))
+    `((".claude/skills/reverse-engineer-anything" ,skill)
+      (".agents/skills/reverse-engineer-anything" ,skill))))
+
 (define (%services d)
   (append
    (list (service home-xdg-configuration-files-service-type
                   (append (desktop-config-files d)
-                          (%loose-config-files d))))
+                          (%loose-config-files d)))
+         (simple-service 'claude-skills home-files-service-type %claude-skills))
    (desktop-services d)
    %session-services))
 
@@ -285,6 +327,7 @@
    (next-method)
    (list (specification->package "llama-cpp")
          opentofu
+         chatgpt
          litestream
          (specification->package "virt-manager")
          (specification->package "virt-viewer")

@@ -46,6 +46,8 @@
                 (call-with-output-file wrapper
                   (lambda (port)
                     (format port "~a~a/bin/bash~%" hashbang bash)
+                    (format port "defaults=\"${XDG_CONFIG_HOME:-$HOME/.config}/qwen-code/settings.json\"~%")
+                    (format port "[ -r \"$defaults\" ] && export QWEN_CODE_SYSTEM_DEFAULTS_PATH=\"${QWEN_CODE_SYSTEM_DEFAULTS_PATH:-$defaults}\"~%")
                     (format port "exec ~a/bin/node ~a/cli.js \"$@\"~%"
                             node share)))
                 (chmod wrapper #o555)))))))
