@@ -41,7 +41,6 @@
   #:use-module (dots home services gtklock)
   #:use-module (dots home services mako)
   #:use-module (dots home services niri)
-  #:use-module (dots home services sill)
   #:use-module (dots home services sway)
   #:use-module (dots home services swaybg)
   #:use-module (dots home services swayidle)
@@ -61,7 +60,6 @@
   #:use-module (dots packages maple-font)
   #:use-module (dots packages mcp-for-blender)
   #:use-module (dots packages opentofu)
-  #:use-module (dots packages sill-session)
   #:use-module (dots packages qwen-code)
   #:use-module (dots packages rea)
   #:use-module ((dots packages node) #:select (node-24))
@@ -84,12 +82,20 @@
 
 (define %keyboard (keyboard (layout "us") (options '("ctrl:swapcaps"))))
 
+;;; sill comes from its own checkout (-L ~/git/cl/sill/guix); a machine without
+;;; it gets the desktop without sill rather than no configuration at all.
+(define %sill? (false-if-exception (resolve-interface '(sill packages sill))))
+(define (sill-ref module name)
+  (and %sill? (module-ref (resolve-interface module) name)))
+(define sill (sill-ref '(dots home services sill) 'sill))
+(define sill-session (sill-ref '(dots packages sill-session) 'sill-session))
+
 (define-class <bfh-workstation> (<workstation>))
 
 (define-method (machine-timezone (m <bfh-workstation>)) "America/New_York")
 (define-method (machine-keyboard (m <bfh-workstation>)) %keyboard)
 (define-method (machine-packages (m <bfh-workstation>))
-  (append (list (sill-session %keyboard))
+  (append (if sill-session (list (sill-session %keyboard)) '())
           (map specification->package
                '("openssh"
                  "sway" "niri" "swaylock" "swayidle" "wlgreet"
@@ -153,7 +159,7 @@
 (define default-desktop
   (desktop
    (compositors (list niri sway))
-   (bars        (list sill eww waybar))
+   (bars        (filter identity (list sill eww waybar)))
    (pickers     (list fuzzel))
    (terminals   (list alacritty wezterm))
    (editors     (list emacs vim))
@@ -414,8 +420,13 @@
   (cons "i2c" (next-method)))
 
 (define-method (machine-services (m <arraniz>))
-  (cons (udev-rules-service 'ddcutil (specification->package "ddcutil"))
-        (next-method)))
+  (cons* (udev-rules-service 'ddcutil (specification->package "ddcutil"))
+         (service openssh-service-type
+                  (openssh-configuration
+                   (port-number 2226)
+                   (password-authentication? #t)
+                   (permit-root-login #f)))
+         (next-method)))
 
 (define-method (machine-swap-devices (m <arraniz>))
   (list (swap-space
