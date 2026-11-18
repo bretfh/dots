@@ -17,16 +17,17 @@
    (map (lambda (p) (format #f "@define-color ~a ~a;" (car p) (cdr p))) pairs)
    "\n"))
 
-(define (gtk-settings theme)
+(define* (gtk-settings theme #:key (extra '()))
   "Return settings.ini contents: dark preference, icon/cursor themes, and the
 UI font, from THEME."
   (define f (theme-fonts theme))
   (ini
-   `((Settings (gtk-application-prefer-dark-theme . 1)
+   `((Settings (gtk-application-prefer-dark-theme . ,(if (theme-dark? theme) 1 0))
                (gtk-theme-name . ,(theme-gtk theme))
                (gtk-icon-theme-name . ,(theme-icons theme))
                (gtk-cursor-theme-name . ,(theme-cursor theme))
-               (gtk-font-name . ,(format #f "~a ~a" (fonts-sans f) (fonts-size f)))))))
+               (gtk-font-name . ,(format #f "~a ~a" (fonts-sans f) (fonts-size f)))
+               ,@extra))))
 
 (define* (gtk3-css theme #:key (extra '()))
   "Return gtk-3.0/gtk.css: override GTK3's named theme colours from THEME.
@@ -51,11 +52,12 @@ widgets, so this file names no application."
    (string-join extra "\n")
    "\n"))
 
-(define (gtk4-css theme)
+(define* (gtk4-css theme #:key (extra '()))
   "Return gtk-4.0/gtk.css: override libadwaita's named colours from THEME, so
 GTK4 apps follow the palette within libadwaita's structure."
   (define (c role) (theme-color theme role))
-  (define-colors
+  (string-append
+   (define-colors
     `((window_bg_color . ,(c 'bg)) (window_fg_color . ,(c 'fg))
       (view_bg_color . ,(c 'bg-dim)) (view_fg_color . ,(c 'fg))
       (headerbar_bg_color . ,(c 'bg-alt)) (headerbar_fg_color . ,(c 'fg))
@@ -68,17 +70,22 @@ GTK4 apps follow the palette within libadwaita's structure."
       (destructive_bg_color . ,(c 'red))
       (success_color . ,(c 'green))
       (warning_color . ,(c 'yellow))
-      (error_color . ,(c 'red)))))
+      (error_color . ,(c 'red))))
+   "\n"
+   (string-join extra "\n")
+   "\n"))
 
 (define-class <gtk> (<toolkit>))
 (define gtk (make <gtk> #:name 'gtk))
 
 (define-method (component-config-files (c <gtk>) desktop)
   (let* ((theme    (desktop-theme desktop))
-         (settings (gtk-settings theme)))
+         (settings (gtk-settings theme #:extra (desktop-gtk-settings desktop))))
     `(("gtk-3.0/settings.ini" ,(plain-file "gtk3-settings.ini" settings))
       ("gtk-3.0/gtk.css"
        ,(plain-file "gtk3.css"
                     (gtk3-css theme #:extra (desktop-gtk-css desktop))))
       ("gtk-4.0/settings.ini" ,(plain-file "gtk4-settings.ini" settings))
-      ("gtk-4.0/gtk.css" ,(plain-file "gtk4.css" (gtk4-css theme))))))
+      ("gtk-4.0/gtk.css"
+       ,(plain-file "gtk4.css"
+                    (gtk4-css theme #:extra (desktop-gtk-css desktop)))))))

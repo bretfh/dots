@@ -51,8 +51,11 @@
                     (format port "#!~a/bin/bash~%" bash)
                     (format port "export SSL_CERT_DIR=~a~%" certs)
                     (format port "export SSL_CERT_FILE=~a~%" ca-file)
-                    (format port "mcp=\"${XDG_CONFIG_HOME:-$HOME/.config}/claude-code/mcp.json\"~%")
-                    (format port "[ -r \"$mcp\" ] && set -- --mcp-config=\"$mcp\" \"$@\"~%")
+                    (format port "config=\"${XDG_CONFIG_HOME:-$HOME/.config}/claude-code\"~%")
+                    (format port "for mcp in \"$config\"/mcp.json \"$config\"/mcp-*.json; do~%")
+                    (format port "  [ -r \"$mcp\" ] && set -- --mcp-config=\"$mcp\" \"$@\"~%")
+                    (format port "done~%")
+                    (format port "[ -r \"$config/settings.json\" ] && set -- --settings=\"$config/settings.json\" \"$@\"~%")
                     (format port "exec ~a --library-path ~a ~a \"$@\"~%"
                             loader libpath real)))
                 (chmod wrapper #o555)))))))

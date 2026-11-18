@@ -15,6 +15,7 @@
   #:use-module (gnu services docker)
   #:use-module (gnu services containers)
   #:use-module (gnu services guix)
+  #:use-module (gnu services linux)
   #:use-module (gnu services shepherd)
   #:use-module (gnu services ssh)
   #:use-module (gnu services virtualization)
@@ -29,6 +30,7 @@
   #:use-module (guix gexp)
   #:use-module ((guix packages) #:select (package-version))
   #:use-module ((guix utils) #:select (version-major+minor))
+  #:use-module (dots activity)
   #:use-module (dots core)
   #:use-module (dots desktop)
   #:use-module (dots home services alacritty)
@@ -49,10 +51,14 @@
   #:use-module (dots home services wezterm)
   #:use-module (dots home services zsh)
   #:use-module (dots input)
+  #:use-module (dots hardening)
   #:use-module (dots lab network)
   #:use-module (dots lab services lan-forward)
   #:use-module (dots machine)
+  #:use-module (dots mcp 3dpipeline)
   #:use-module (dots packages claude-agent-acp)
+  #:use-module (dots packages battlenet)
+  #:use-module (dots packages redragon)
   #:use-module (dots packages chatgpt)
   #:use-module (dots packages claude-code)
   #:use-module (dots packages ghidra)
@@ -68,6 +74,7 @@
   #:use-module (dots shell)
   #:use-module (dots system services lgeh)
   #:use-module (dots theme ef-dream)
+  #:use-module ((dots theme harbor) #:select ((harbor . harbor-theme)))
   #:use-module (dots user)
   #:export (machines %keyboard))
 
@@ -80,22 +87,29 @@
 ;;; What bfh's machines share beyond the archetypes: the clock, the keyboard,
 ;;; the workstation's system packages, and the lab's ssh and substitutes.
 
-(define %keyboard (keyboard (layout "us") (options '("ctrl:swapcaps"))))
+(define %keyboard (keyboard (layout "us") (options '("ctrl:swapcaps" "numpad:mac"))))
 
-;;; sill comes from its own checkout (-L ~/git/cl/sill/guix); a machine without
-;;; it gets the desktop without sill rather than no configuration at all.
-(define %sill? (false-if-exception (resolve-interface '(sill packages sill))))
-(define (sill-ref module name)
-  (and %sill? (module-ref (resolve-interface module) name)))
-(define sill (sill-ref '(dots home services sill) 'sill))
-(define sill-session (sill-ref '(dots packages sill-session) 'sill-session))
+(define %lan '("192.168.1.0/24" "fd1f:3d74:3b31::/64" "fe80::/10"))
+(define %lab '("10.20.0.0/24"))
+
+;;; Harbor comes from its own checkout (-L ~/git/cl/harbor/guix); a machine
+;;; without it gets the desktop without Harbor rather than no configuration.
+(define %harbor? (false-if-exception (resolve-interface '(harbor packages harbor))))
+(define (harbor-ref name)
+  (and %harbor? (module-ref (resolve-interface '(dots home services harbor)) name)))
+(define harbor (harbor-ref 'harbor))
+(define harbor-bar (harbor-ref 'harbor-bar))
 
 (define-class <bfh-workstation> (<workstation>))
 
 (define-method (machine-timezone (m <bfh-workstation>)) "America/New_York")
 (define-method (machine-keyboard (m <bfh-workstation>)) %keyboard)
+(define-method (machine-firewall (m <bfh-workstation>))
+  (list (open 2226 #:from %lan)
+        (open 5353 #:proto 'udp #:from %lan)))
+
 (define-method (machine-packages (m <bfh-workstation>))
-  (append (if sill-session (list (sill-session %keyboard)) '())
+  (append (next-method)
           (map specification->package
                '("openssh"
                  "sway" "niri" "swaylock" "swayidle" "wlgreet"
@@ -122,6 +136,9 @@
    (inherit (next-method))
    (port 2226)
    (identity (string-append (getenv "HOME") "/.ssh/id_ed25519"))))
+
+(define-method (machine-firewall (m <lab-guest>))
+  (list (open 2226 #:from %lab)))
 
 (define (guest-substitutes m)
   (lambda (config)
@@ -159,7 +176,7 @@
 (define default-desktop
   (desktop
    (compositors (list niri sway))
-   (bars        (filter identity (list sill eww waybar)))
+   (bars        (filter identity (list harbor-bar eww waybar)))
    (pickers     (list fuzzel))
    (terminals   (list alacritty wezterm))
    (editors     (list emacs vim))
@@ -171,6 +188,13 @@
    (theme       ef-dream)
    (keyboard    %keyboard)
    (assets      %assets)))
+
+(define framework-desktop
+  (desktop
+   (inherit default-desktop)
+   (compositors (filter identity (list niri sway harbor)))
+   (theme harbor-theme)
+   (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))))
 
 
 (define-class <bfh> (<user>))
@@ -188,18 +212,28 @@
 (define-method (user-shells (u <bfh>) (m <workstation>)) (list bash zsh fish))
 
 (define (reconfigure command entry)
-  (string-append "exec " command
+  (string-append command
                  " -L " %root "/src"
-                 " -L \"${SILL:-$HOME/git/cl/sill}/guix\""
-                 " reconfigure " %root "/" entry " \"$@\"\n"))
+                 " -L \"${HARBOR:-$HOME/git/cl/harbor}/guix\""
+                 " reconfigure " %root "/" entry " \"$@\""))
 
 (define-method (user-environment (u <bfh>) m)
   (environment
    (paths '("$HOME/.local/bin" "$HOME/.roswell/bin"))
    (aliases '(("ll" . "ls -l")
               ("la" . "ls -la")))
-   (scripts `(("update-system" . ,(reconfigure "sudo -E guix system" "system.scm"))
-              ("update-home"   . ,(reconfigure "guix home" "home.scm"))))))
+   (scripts `(("update-system"
+               . ,(reported (reconfigure "sudo -E guix system" "system.scm")
+                            #:title "Updating the system" #:owner "update-system"
+                            #:stage "Building and switching the system generation"
+                            #:done "The new system generation is active."
+                            #:safe "The running system is unchanged."))
+              ("update-home"
+               . ,(reported (reconfigure "guix home" "home.scm")
+                            #:title "Updating home" #:owner "update-home"
+                            #:stage "Building and switching the home generation"
+                            #:done "The new home generation is active."
+                            #:safe "The current home generation is unchanged."))))))
 
 (define-method (user-environment (u <bfh>) (m <workstation>))
   (let ((d (user-desktop u m)))
@@ -211,9 +245,10 @@
 (define (%packages d)
   (append (list claude-code claude-agent-acp qwen-code font-maple-mono-nf
                 blender mcp-for-blender ghidra rea)
+          (filter (negate string?) (desktop-packages d))
           (specifications->packages
            (append
-            (desktop-packages d)
+            (filter string? (desktop-packages d))
             (list "guile" "guile-colorized" "guile-readline" "babashka"
                   "coreutils" "nushell" "xz" "make" "ncurses"
                   "pkg-config" "mako" "libnotify" "slurp" "grimshot"
@@ -311,8 +346,17 @@
 (define-method (machine-host-name (m <framework>)) "framework")
 
 ;; bfh drives libvirt here without sudo.
+(define-method (user-desktop (u <bfh>) (m <framework>)) framework-desktop)
 (define-method (user-groups (u <bfh>) (m <framework>))
   (cons "libvirt" (next-method)))
+
+(define-method (machine-firewall (m <framework>))
+  (append (next-method)
+          (list (open 80 #:from %lan)
+                (open 8096 #:from %lan)
+                (open 53 #:proto 'udp #:interface "virbr-lab")
+                (open 53 #:interface "virbr-lab")
+                (open 67 #:proto 'udp #:interface "virbr-lab"))))
 
 (define-method (machine-file-systems (m <framework>))
   (list (file-system
@@ -328,10 +372,50 @@
   (list (swap-space
          (target (uuid "008ed7c6-e6cb-4106-99b4-5eee8e5a7eec")))))
 
+(define (3dpipeline-checkout u m)
+  (string-append (user-home-directory u m) "/git/cl/3dpipeline"))
+
+(define (3dpipeline-state u m)
+  (string-append (user-home-directory u m) "/.local/state/3dpipeline"))
+
+(define-method (user-services (u <bfh>) (m <framework>))
+  (cons* (simple-service 'claude-3dpipeline home-xdg-configuration-files-service-type
+                         `(("claude-code/mcp-3dpipeline.json"
+                            ,(plain-file "mcp-3dpipeline.json"
+                                         (string-append "{\"mcpServers\": {"
+                                                        (3dpipeline-claude-server (3dpipeline-checkout u m)
+                                                                                  (3dpipeline-state u m))
+                                                        "}}\n")))
+                           ("claude-code/settings.json"
+                            ,(3dpipeline-claude-settings (3dpipeline-state u m)))))
+         (service home-xdg-mime-applications-service-type
+                  (home-xdg-mime-applications-configuration
+                   (default
+                    '((text/html . chrome.desktop)
+                      (x-scheme-handler/http . chrome.desktop)
+                      (x-scheme-handler/https . chrome.desktop)
+                      (x-scheme-handler/about . chrome.desktop)
+                      (x-scheme-handler/unknown . chrome.desktop)
+                      (x-scheme-handler/battlenet . battlenet.desktop)
+                      (x-scheme-handler/blizzard . battlenet.desktop)
+                      (application/pdf . org.gnome.Evince.desktop)))
+                   (desktop-entries
+                    (list (xdg-desktop-entry
+                           (file "chrome")
+                           (name "Google Chrome")
+                           (type 'application)
+                           (config
+                            '((exec . "google-chrome %U")
+                              (mimetype . "text/html;x-scheme-handler/http;x-scheme-handler/https;"))))))))
+         (next-method)))
+
 (define-method (user-packages (u <bfh>) (m <framework>))
   (append
    (next-method)
    (list (specification->package "llama-cpp")
+         battlenet
+         redragon-mouse
+         (specification->package "xdg-utils")
          opentofu
          chatgpt
          litestream
@@ -377,8 +461,37 @@
    (lan-forwarders '((jellyfin-forward 8096 "10.20.0.11" 8096)))
    (list (simple-service 'nm-wifi-scan-polkit polkit-service-type
                          (list nm-wifi-scan-polkit))
-         (simple-service 'gtklock-pam pam-root-service-type
-                         (list (unix-pam-service "gtklock")))
+         (simple-service 'chrome-battlenet-policy etc-service-type
+                         (list (list "opt/chrome/policies/managed/battlenet.json"
+                                     (plain-file "battlenet.json"
+                                                 "{\"LocalNetworkAccessAllowedForUrls\": [\"https://account.battle.net\", \"https://us.account.battle.net\"]}\n"))))
+         (simple-service 'codex-3dpipeline etc-service-type
+                         (list (list "codex/config.toml"
+                                     (3dpipeline-codex-config (3dpipeline-checkout bfh m)
+                                                              (3dpipeline-state bfh m)))))
+         (simple-service 'ntsync kernel-module-loader-service-type '("ntsync"))
+         (udev-rules-service 'ntsync
+                             (udev-rule "60-ntsync.rules"
+                                        "KERNEL==\"ntsync\", MODE=\"0666\"\n"))
+         (udev-rules-service 'redragon-hidraw
+                             (udev-rule "60-redragon-hidraw.rules"
+                                        "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"04d9\", ATTRS{idProduct}==\"fc5e\", TAG+=\"uaccess\"\n"))
+         (udev-hardware-service 'mouse-numpad
+                                (udev-hardware "70-mouse-numpad.hwdb" "\
+evdev:input:b0003v04D9pFC5E*
+ KEYBOARD_KEY_7001e=kp1
+ KEYBOARD_KEY_7001f=kp2
+ KEYBOARD_KEY_70020=kp3
+ KEYBOARD_KEY_70021=kp4
+ KEYBOARD_KEY_70022=kp5
+ KEYBOARD_KEY_70023=kp6
+ KEYBOARD_KEY_70024=kp7
+ KEYBOARD_KEY_70025=kp8
+ KEYBOARD_KEY_70026=kp9
+ KEYBOARD_KEY_70027=kp0
+ KEYBOARD_KEY_7002d=kpminus
+ KEYBOARD_KEY_7002e=kpplus
+"))
          (simple-service 'static-resolv-conf etc-service-type
                          (list (list "resolv.conf"
                                      (plain-file "resolv.conf"
@@ -445,6 +558,9 @@
 (define-method (machine-users (m <builder>)) (list bfh))
 (define-method (machine-host-name (m <builder>)) "builder")
 (define-method (guest-bootstrap? (m <builder>)) #t)
+(define-method (machine-firewall (m <builder>))
+  (cons (open 8080 #:from %lab) (next-method)))
+
 (define-method (machine-services (m <builder>))
   (cons (service guix-publish-service-type
                  (guix-publish-configuration
@@ -480,6 +596,9 @@
                        "music" "/srv/media")
               #t))
    (stop #~(const #f))))
+
+(define-method (machine-firewall (m <media>))
+  (cons (open 8096 #:from %lab) (next-method)))
 
 (define-method (machine-services (m <media>))
   (append

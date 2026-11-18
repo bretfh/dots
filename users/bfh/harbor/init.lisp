@@ -1,7 +1,7 @@
-(in-package #:sill/user)
+(in-package #:harbor/user)
 
 ;;; What this machine draws. Nothing here is privileged: the surfaces are
-;;; declared the way sill's own are, and what is below is this machine's.
+;;; declared the way harbor's own are, and what is below is this machine's.
 
 ;; The running window manager, open to an editor: sly-connect to 4005 and it
 ;; is this image. (refresh) after redefining anything a surface is built out
@@ -31,10 +31,9 @@
 
 (defun a-window (each i)
   (declare (ignore i))
-  (let ((id (getf each :id)))
-    (ib 983745 (list "ws" (when (eql id (current-window)) "ws-current"))
-        :hint (getf each :title)
-        :on-click (lambda () (window-focus id)))))
+  (ib 983745 (list "ws" (when (eq each (current-window)) "ws-current"))
+      :hint (window-title each)
+      :on-click (lambda () (window-focus each))))
 
 (defsurface bar (:left 0 :top 0 :bottom 0 :reserve t :visible t)
             (centerbox :class "bar"
@@ -63,8 +62,9 @@
                                (ib 61447 "corner-sq" :hint "System" :on-click '(toggle "ctl")))))
 
 (defun focused-title ()
-  (let ((id (current-window)))
-    (or (getf (find id (windows) :key (lambda (w) (getf w :id))) :title)
+  (let ((w (current-window)))
+    (if (and w (plusp (length (window-title w))))
+        (window-title w)
         (format nil "~a@~a" (sys-user) (sys-host)))))
 
 (defsurface echo (:left 0 :right 0 :bottom 0 :visible t)
@@ -216,7 +216,7 @@
                                  (slider 'screen-brightness :class "ctl-scale bri"
                                          :low 0 :high 100 :expand 1)))))
 
-;;; The sheet. A selector is a class or classes: sill draws widgets, not
+;;; The sheet. A selector is a class or classes: harbor draws widgets, not
 ;;; elements, so what a rule can say is which widgets it means, not what a
 ;;; widget is made of. A slider's track is its :background-color and what it
 ;;; has filled is its :color.

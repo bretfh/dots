@@ -3,11 +3,14 @@
   #:use-module (srfi srfi-1)
   #:use-module (gnu)
   #:use-module (gnu system nss)
+  #:use-module (gnu system pam)
   #:use-module (gnu home)
   #:use-module (gnu packages linux)
   #:use-module (gnu system linux-initrd)
   #:use-module ((dots input) #:prefix in:)
+  #:use-module (dots hardening)
   #:use-module (dots user)
+  #:use-module (dots desktop)
   #:use-module (gnu services)
   #:use-module (gnu services base)
   #:use-module (gnu services desktop)
@@ -25,6 +28,7 @@
             machine-packages machine-services
             machine-name-service-switch
             machine-kernel-arguments
+            machine-firewall
             machine-address
             machine-ssh
             machine-keyboard-layout
@@ -52,6 +56,7 @@
 (define-generic machine-kernel-arguments)
 (define-generic machine-groups)
 (define-generic machine-ssh)
+(define-generic machine-firewall)
 
 (define-method (machine-locale        (m <machine>)) "en_US.utf8")
 (define-method (machine-timezone      (m <machine>)) "Etc/UTC")
@@ -66,6 +71,7 @@
 (define-method (machine-services      (m <machine>)) %base-services)
 (define-method (machine-name-service-switch (m <machine>)) %mdns-host-lookup-nss)
 (define-method (machine-kernel-arguments    (m <machine>)) '())
+(define-method (machine-firewall            (m <machine>)) '())
 
 (define-method (machine-ssh (m <machine>))
   "How `guix deploy' reaches M."
@@ -98,7 +104,10 @@
    (locale          (machine-locale m))
    (keyboard-layout (machine-keyboard-layout m))
    (kernel          (machine-kernel m))
-   (kernel-arguments (append (machine-kernel-arguments m) %default-kernel-arguments))
+   (kernel-arguments (merge-module-blacklist
+                      (append (machine-kernel-arguments m)
+                              %hardened-kernel-arguments
+                              %default-kernel-arguments)))
    (initrd          (machine-initrd m))
    (firmware        (machine-firmware m))
    (bootloader      (machine-bootloader m))
@@ -111,7 +120,8 @@
                      (lambda (a b) (string=? (user-group-name a)
                                              (user-group-name b)))))
    (packages        (append (machine-packages m) %base-packages))
-   (services        (machine-services m))
+   (services        (append (hardening-services (machine-firewall m))
+                            (machine-services m)))
    (name-service-switch (machine-name-service-switch m))))
 
 
@@ -125,6 +135,12 @@
 (define-method (machine-initrd   (m <workstation>)) microcode-initrd)
 (define-method (machine-firmware (m <workstation>))
   (list iwlwifi-firmware sof-firmware linux-firmware))
+
+(define-method (machine-packages (m <workstation>))
+  (append-map (lambda (u)
+                (let ((d (user-desktop u m)))
+                  (if d (desktop-sessions d) '())))
+              (machine-users m)))
 
 (define-method (machine-bootloader (m <workstation>))
   (bootloader-configuration
@@ -143,14 +159,23 @@
         (cons (local-file "keys/nonguix.pub")
               %default-authorized-guix-keys))))))
 
+(define (%desktop-pam m)
+  (delete-duplicates
+   (append-map (lambda (u)
+                 (let ((d (user-desktop u m)))
+                   (if d (desktop-pam d) '())))
+               (machine-users m))))
+
 (define-method (machine-services (m <workstation>))
-  (with-nonguix-substitutes
-   (modify-services (cons (service gnome-desktop-service-type)
-                            %desktop-services)
-       (network-manager-service-type config =>
-         (network-manager-configuration
-          (inherit config)
-          (dns "none"))))))
+  (cons (simple-service 'desktop-pam pam-root-service-type
+                        (map unix-pam-service (%desktop-pam m)))
+        (with-nonguix-substitutes
+         (modify-services (cons (service gnome-desktop-service-type)
+                                %desktop-services)
+           (network-manager-service-type config =>
+             (network-manager-configuration
+              (inherit config)
+              (dns "none")))))))
 
 
 (define-class <guest> (<machine>))

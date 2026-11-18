@@ -66,6 +66,8 @@ exec gtklock -s \"$style\" \"$@\"
 (define-class <gtklock> (<lock>))
 (define gtklock (make <gtklock> #:name 'gtklock))
 
+(define-method (component-pam (c <gtklock>)) '("gtklock"))
+
 ;; What another component runs to lock the session -- the wrapper, not the
 ;; binary, so the blurred-wallpaper background comes along.
 (define-method (component-command (c <gtklock>)) "sh ~/.config/gtklock/lock")

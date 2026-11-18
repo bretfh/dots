@@ -6,7 +6,7 @@
   #:use-module (ice-9 format)
   #:use-module (dots core)
   #:use-module (dots input)
-  #:export (desktop desktop? desktop-all desktop-asset desktop-assets desktop-autostarts desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-roles desktop-services desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
+  #:export (desktop desktop? desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
 
 ;;; <desktop>: which programs fill each role, and the theme they share.
 
@@ -125,3 +125,13 @@ fi
 "
           (desktop-xdg-name d)
           (component-launch (desktop-compositor d))))
+
+(define (desktop-sessions d)
+  (filter-map (lambda (c) (component-session c d)) (desktop-compositors d)))
+
+(define (desktop-gtk-settings d)
+  (append-map component-gtk-settings (desktop-all d)))
+
+(define (desktop-pam d)
+  "PAM service names D's components authenticate through."
+  (delete-duplicates (append-map component-pam (desktop-all d))))

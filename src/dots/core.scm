@@ -42,9 +42,12 @@
             component-services
             component-xdg-name
             component-gtk-css
+            component-gtk-settings
+            component-pam
             component-layers
             component-quit
-            component-environment))
+            component-environment
+            component-session))
 
 
 
@@ -78,9 +81,20 @@
 (define-generic component-services)
 (define-generic component-xdg-name)
 (define-generic component-gtk-css)
+(define-generic component-gtk-settings)
 (define-generic component-layers)
 (define-generic component-quit)
 (define-generic component-environment)
+(define-generic component-session)
+(define-generic component-pam)
+
+(define-method (component-session (c <component>) desktop) #f)
+
+(define-method (component-gtk-settings (c <component>)) '())
+
+(define-method (component-pam (c <component>))
+  "PAM service names C authenticates through."
+  '())
 
 (define-method (component-launch (c <component>))
   "The command that starts C in a live session."

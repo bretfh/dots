@@ -19,8 +19,9 @@
   (toml
    `((font          (size . ,(fonts-size font)))
      (font.normal   (family . ,(fonts-mono font)))
-     (colors.primary (background . ,(c 'bg)) (foreground . ,(c 'fg)))
-     (colors.cursor  (text . ,(c 'bg)) (cursor . ,(c 'cursor)))
+     (colors.primary (background . ,(theme-color-or theme 'console 'bg))
+                     (foreground . ,(theme-color-or theme 'console-fg 'fg)))
+     (colors.cursor  (text . ,(theme-color-or theme 'console 'bg)) (cursor . ,(c 'cursor)))
      (colors.normal  (black . ,(c 'black)) (red . ,(c 'red))
                      (green . ,(c 'green)) (yellow . ,(c 'yellow))
                      (blue . ,(c 'blue)) (magenta . ,(c 'magenta))

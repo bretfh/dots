@@ -9,7 +9,7 @@
   #:use-module (ice-9 format)
   #:export (theme theme?
             theme-name theme-dark?
-            theme-colors theme-color
+            theme-colors theme-color theme-color-or
             theme-fonts theme-shape
             theme-emacs theme-gtk theme-icons theme-cursor
             fonts fonts?
@@ -67,3 +67,7 @@ ALPHA in [0, 1]."
   "Convert opacity ALPHA in [0, 1] to a two-digit hex byte, for #rrggbbaa."
   (let ((s (number->string (inexact->exact (round (* alpha 255))) 16)))
     (if (= (string-length s) 1) (string-append "0" s) s)))
+
+(define (theme-color-or theme role fallback)
+  (or (assq-ref (theme-colors theme) role)
+      (theme-color theme fallback)))
