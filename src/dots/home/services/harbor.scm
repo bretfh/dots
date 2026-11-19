@@ -100,6 +100,14 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
      "(start-slynk)\n"
      (if terminal (format #f "(setq-default 'terminal ~s)\n" terminal) ""))))
 
+(define %harbor-portals "\
+[preferred]
+default=gnome;gtk;
+org.freedesktop.impl.portal.Access=gtk;
+org.freedesktop.impl.portal.Notification=gtk;
+org.freedesktop.impl.portal.Secret=gnome-keyring;
+")
+
 (define-method (component-config-files (c <harbor>) desktop)
   `(("harbor/autostart"
      ,(plain-file "harbor-autostart"
@@ -111,7 +119,9 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
     ("harbor/environment"
      ,(plain-file "harbor-environment" (harbor-environment desktop)))
     ("harbor/mako"
-     ,(plain-file "harbor-mako" (harbor-mako desktop)))))
+     ,(plain-file "harbor-mako" (harbor-mako desktop)))
+    ("xdg-desktop-portal/harbor-portals.conf"
+     ,(plain-file "harbor-portals.conf" %harbor-portals))))
 
 (define %init "\
 #!/bin/sh
@@ -254,8 +264,7 @@ headerbar .title, windowtitle .title {
 }
 headerbar:backdrop .title, windowtitle:backdrop .title { color: #606060; }
 
-button.titlebutton.close, button.titlebutton.minimize, button.titlebutton.maximize,
-windowcontrols button.close, windowcontrols button.minimize, windowcontrols button.maximize {
+button.titlebutton.close, button.titlebutton.minimize, button.titlebutton.maximize {
   min-width: 11px;
   min-height: 11px;
   margin: 0 5px;
@@ -265,16 +274,46 @@ windowcontrols button.close, windowcontrols button.minimize, windowcontrols butt
   box-shadow: none;
   background-image: none;
 }
-button.titlebutton.close, windowcontrols button.close { background-color: #b98c66; }
-button.titlebutton.minimize, windowcontrols button.minimize { background-color: #b9b9b9; }
-button.titlebutton.maximize, windowcontrols button.maximize { background-color: #8ba8c8; }
-button.titlebutton image, windowcontrols button image {
+button.titlebutton.close { background-color: #b98c66; }
+button.titlebutton.minimize { background-color: #b9b9b9; }
+button.titlebutton.maximize { background-color: #8ba8c8; }
+button.titlebutton image {
   color: transparent;
   -gtk-icon-size: 8px;
 }
-headerbar:hover button.titlebutton image, windowcontrols:hover button image { color: #353535; }
-headerbar:backdrop button.titlebutton, windowcontrols:backdrop button { background-color: #c1beb9; }
-headerbar:backdrop button.titlebutton image, windowcontrols:backdrop button image { color: transparent; }
+headerbar:hover button.titlebutton image { color: #4b3a2b; }
+headerbar:backdrop button.titlebutton { background-color: #c1beb9; }
+headerbar:backdrop button.titlebutton image { color: transparent; }
+
+windowcontrols button {
+  min-width: 0;
+  min-height: 0;
+  margin: 0 2px;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: none;
+}
+windowcontrols button image {
+  min-width: 8px;
+  min-height: 8px;
+  padding: 2px;
+  margin: 0;
+  border-radius: 50%;
+  -gtk-icon-size: 8px;
+  color: transparent;
+}
+windowcontrols button.close image { background-color: #b98c66; }
+windowcontrols button.minimize image { background-color: #b9b9b9; }
+windowcontrols button.maximize image { background-color: #8ba8c8; }
+windowcontrols:hover button image { color: #4b3a2b; }
+windowcontrols button.close:active image { background-color: #94694a; }
+windowcontrols button.minimize:active image { background-color: #949494; }
+windowcontrols button.maximize:active image { background-color: #6585a8; }
+windowcontrols:backdrop button image { background-color: #c1beb9; }
+windowcontrols:backdrop:hover button.close image { background-color: #b98c66; }
+windowcontrols:backdrop:hover button.minimize image { background-color: #b9b9b9; }
+windowcontrols:backdrop:hover button.maximize image { background-color: #8ba8c8; }
 
 button.text-button:not(.flat), button.suggested-action, button.destructive-action,
 .dialog-action-area button, dialog button {
@@ -297,8 +336,8 @@ button.text-button:not(.flat):active, .dialog-action-area button:active, dialog 
   box-shadow: inset 0 1px rgba(23, 23, 23, 0.2);
 }
 button.suggested-action {
-  background-image: linear-gradient(#746c63, #59534d);
-  border-color: #4c4741;
+  background-image: linear-gradient(@harbor_accent_top, @harbor_accent_bottom);
+  border-color: @harbor_accent_edge;
   color: #fffaf4;
   font-weight: bold;
 }
@@ -310,14 +349,16 @@ button.destructive-action {
 }
 
 *:selected, row:selected, treeview.view:selected, selection {
-  background-color: #d5ccc0;
-  color: #353535;
+  background-color: @harbor_selection;
+  color: @harbor_selection_ink;
 }
-*:focus-visible, *:focus { outline-color: #90672f; }
+*:focus-visible, *:focus { outline-color: @harbor_focus; }
 .sidebar, .navigation-sidebar, placessidebar { background-color: #e0dcd5; }
 ")
 
 (define-method (component-gtk-css (c <harbor>)) %harbor-gtk-css)
+
+(define-method (component-gtk-import (c <harbor>)) "harbor-accent.css")
 
 (define-method (component-gtk-settings (c <harbor>))
   '((gtk-decoration-layout . "close,minimize,maximize:")))

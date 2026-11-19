@@ -29,7 +29,11 @@ UI font, from THEME."
                (gtk-font-name . ,(format #f "~a ~a" (fonts-sans f) (fonts-size f)))
                ,@extra))))
 
-(define* (gtk3-css theme #:key (extra '()))
+(define (imports-css files)
+  (string-concatenate
+   (map (lambda (file) (format #f "\n@import url(\"~a\");" file)) files)))
+
+(define* (gtk3-css theme #:key (extra '()) (imports '()))
   "Return gtk-3.0/gtk.css: override GTK3's named theme colours from THEME.
 EXTRA holds rules contributed by components that need to skin their own
 widgets, so this file names no application."
@@ -48,11 +52,12 @@ widgets, so this file names no application."
        (warning_color . ,(c 'yellow))
        (error_color . ,(c 'red))
        (success_color . ,(c 'green))))
+   (imports-css imports)
    "\n"
    (string-join extra "\n")
    "\n"))
 
-(define* (gtk4-css theme #:key (extra '()))
+(define* (gtk4-css theme #:key (extra '()) (imports '()))
   "Return gtk-4.0/gtk.css: override libadwaita's named colours from THEME, so
 GTK4 apps follow the palette within libadwaita's structure."
   (define (c role) (theme-color theme role))
@@ -71,6 +76,7 @@ GTK4 apps follow the palette within libadwaita's structure."
       (success_color . ,(c 'green))
       (warning_color . ,(c 'yellow))
       (error_color . ,(c 'red))))
+   (imports-css imports)
    "\n"
    (string-join extra "\n")
    "\n"))
@@ -84,8 +90,10 @@ GTK4 apps follow the palette within libadwaita's structure."
     `(("gtk-3.0/settings.ini" ,(plain-file "gtk3-settings.ini" settings))
       ("gtk-3.0/gtk.css"
        ,(plain-file "gtk3.css"
-                    (gtk3-css theme #:extra (desktop-gtk-css desktop))))
+                    (gtk3-css theme #:extra (desktop-gtk-css desktop)
+                              #:imports (desktop-gtk-imports desktop))))
       ("gtk-4.0/settings.ini" ,(plain-file "gtk4-settings.ini" settings))
       ("gtk-4.0/gtk.css"
        ,(plain-file "gtk4.css"
-                    (gtk4-css theme #:extra (desktop-gtk-css desktop)))))))
+                    (gtk4-css theme #:extra (desktop-gtk-css desktop)
+                              #:imports (desktop-gtk-imports desktop)))))))

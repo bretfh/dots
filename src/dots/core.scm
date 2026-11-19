@@ -42,6 +42,7 @@
             component-services
             component-xdg-name
             component-gtk-css
+            component-gtk-import
             component-gtk-settings
             component-pam
             component-layers
@@ -81,6 +82,7 @@
 (define-generic component-services)
 (define-generic component-xdg-name)
 (define-generic component-gtk-css)
+(define-generic component-gtk-import)
 (define-generic component-gtk-settings)
 (define-generic component-layers)
 (define-generic component-quit)
@@ -141,6 +143,10 @@ primary of a role is asked, so demoting a program stops its daemon."
 (define-method (component-gtk-css (c <component>))
   "A GTK3 rule C needs for its own widgets, or #f.  Lets a program carry its
 own quirk instead of the toolkit knowing every program's widget names."
+  #f)
+
+(define-method (component-gtk-import (c <component>))
+  "A stylesheet next to gtk.css that C keeps up to date, or #f."
   #f)
 
 (define-method (component-quit (c <component>))
