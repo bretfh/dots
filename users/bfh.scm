@@ -253,7 +253,7 @@
                   "coreutils" "nushell" "xz" "make" "ncurses"
                   "pkg-config" "mako" "libnotify" "slurp" "grimshot"
                   "gtklock" "swayidle"
-                  "wl-clipboard" "swaybg" "playerctl" "mpv" "git" "ripgrep" "cl-trial"
+                  "wl-clipboard" "swaybg" "playerctl" "mpv" "git" "git-lfs" "ripgrep" "cl-trial"
                   "sbcl-trial" "fd" "jq" "font-spleen" "font-fira-code"
                   "font-jetbrains-mono" "font-liberation" "font-dejavu"
                   "font-google-noto" "font-terminus" "adwaita-icon-theme"
