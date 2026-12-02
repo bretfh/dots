@@ -127,7 +127,9 @@ display the current session has. This allows Emacs to survive logout/login."
                      "case \"$s\" in *.lock) ;; "
                      "*) export WAYLAND_DISPLAY=${s##*/}; break ;; esac; done; "
                      "rm -f \"$XDG_RUNTIME_DIR/emacs/server\" 2>/dev/null; "
-                     "exec " #$(file-append emacs-pgtk "/bin/emacs") " --fg-daemon"))
+                     "exec " #$(file-append emacs-pgtk "/bin/emacs")
+                     " --init-directory=\"${XDG_CONFIG_HOME:-$HOME/.config}/emacs\""
+                     " --fg-daemon"))
               #:log-file (string-append
                           (or (getenv "XDG_STATE_HOME")
                               (string-append (getenv "HOME") "/.local/state"))

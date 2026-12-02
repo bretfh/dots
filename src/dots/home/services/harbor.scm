@@ -145,6 +145,10 @@ while :; do
   \"$harbor\" >>\"$log\" 2>&1
   status=$?
   [ \"$status\" -eq 0 ] && break
+  if [ -n \"$HARBOR_RIVER\" ] && ! kill -0 \"$HARBOR_RIVER\" 2>/dev/null; then
+    echo \"$(date +%T) river is gone\" >>\"$log\"
+    exit 0
+  fi
   fallback=
   if [ \"$status\" -eq 3 ]; then
     good=$harbor
