@@ -205,7 +205,22 @@
 (define bfh (make <bfh> #:name "bfh"))
 (define-method (user-comment (u <bfh>) m) "some guy")
 (define-method (user-groups (u <bfh>) m) '("wheel"))
-(define-method (user-desktop (u <bfh>) (m <workstation>)) default-desktop)
+(define (bfh-desktop d u m . servers)
+  (let ((home (user-home-directory u m)))
+    (desktop
+     (inherit d)
+     (mcp-servers
+      (append (desktop-mcp-servers d)
+              (list (dots-server home %root '(users bfh)
+                                 (if %harbor?
+                                     (list (string-append (or (getenv "HARBOR")
+                                                              (string-append home "/git/cl/harbor"))
+                                                          "/guix"))
+                                     '())))
+              servers)))))
+
+(define-method (user-desktop (u <bfh>) (m <workstation>))
+  (bfh-desktop default-desktop u m))
 (define-method (user-groups (u <bfh>) (m <workstation>))
   (append (next-method) '("tty" "lp" "netdev" "audio" "video" "kvm")))
 (define-method (user-packages (u <bfh>) (m <workstation>))
@@ -328,11 +343,8 @@
 (define-method (machine-host-name (m <framework>)) "framework")
 
 (define-method (user-desktop (u <bfh>) (m <framework>))
-  (desktop
-   (inherit framework-desktop)
-   (mcp-servers (append (desktop-mcp-servers framework-desktop)
-                        (list (3dpipeline-server (3dpipeline-checkout u m)
-                                                 (3dpipeline-state u m)))))))
+  (bfh-desktop framework-desktop u m
+               (3dpipeline-server (3dpipeline-checkout u m) (3dpipeline-state u m))))
 
 ;; bfh drives libvirt here without sudo.
 (define-method (user-groups (u <bfh>) (m <framework>))

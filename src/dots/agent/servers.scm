@@ -6,7 +6,7 @@
   #:use-module (dots packages ghidra)
   #:use-module (dots packages rea)
   #:use-module (dots packages mcp-for-blender)
-  #:export (blender-server rea-server rea-skill 3dpipeline-server))
+  #:export (blender-server rea-server rea-skill 3dpipeline-server dots-server))
 
 (define blender-server
   (mcp-server
@@ -40,3 +40,12 @@
    (readable (list state))
    (startup-timeout 300)
    (tool-timeout 120)))
+
+(define (dots-server home root person load-dirs)
+  (mcp-server
+   (name "dots")
+   (command (string-append home "/.config/guix/current/bin/guix"))
+   (args (append (list "repl" (string-append root "/mcp/server.scm")
+                       root (object->string person))
+                 load-dirs))
+   (approved '("machines" "desktop" "component" "question" "build" "diff" "generations"))))

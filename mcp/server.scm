@@ -1,0 +1,282 @@
+(use-modules (json)
+             (srfi srfi-1)
+             (ice-9 match)
+             (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 textual-ports)
+             (ice-9 ftw))
+
+(define-values (root person load-dirs)
+  (match (command-line)
+    ((_ root person . dirs) (values root person dirs))))
+
+(define (load-flags)
+  (append-map (lambda (d) (list "-L" d)) (cons (string-append root "/src") load-dirs)))
+
+(define home-entry (string-append root "/home.scm"))
+
+(define (run timeout argv)
+  (let* ((port (apply open-pipe* OPEN_READ "timeout" (number->string timeout)
+                      "sh" "-c" "exec \"$@\" 2>&1" "sh" argv))
+         (output (string-filter (lambda (c) (or (char=? c #\newline)
+                                               (char>=? c #\space)))
+                                (get-string-all port)))
+         (status (status:exit-val (close-pipe port))))
+    (values status output)))
+
+(define (tail-lines text n)
+  (let ((lines (filter (negate string-null?) (string-split text #\newline))))
+    (string-join (take-right lines (min n (length lines))) "\n")))
+
+(define (temp-path)
+  (let* ((port (mkstemp! (string-copy "/tmp/dots-mcp-XXXXXX")))
+         (path (port-filename port)))
+    (close-port port)
+    path))
+
+(define (query tool args)
+  (let ((out (temp-path)))
+    (call-with-values
+        (lambda ()
+          (run 900 (append (list "guix" "repl") (load-flags)
+                           (list (string-append root "/mcp/query.scm")
+                                 root person tool (scm->json-string args) out))))
+      (lambda (status output)
+        (let ((text (and (zero? status) (file-exists? out)
+                         (call-with-input-file out get-string-all))))
+          (when (file-exists? out) (delete-file out))
+          (cond ((or (not text) (string-null? text)) (values #t (tail-lines output 40)))
+                ((string-prefix? "{\n  \"error\"" text)
+                 (values #t (assoc-ref (json-string->scm text) "error")))
+                (else (values #f text))))))))
+
+(define (arg args key default)
+  (let ((v (assoc-ref args key)))
+    (if (or (not v) (eq? v 'null)) default v)))
+
+(define (store-path-line text)
+  (find (lambda (l) (string-prefix? "/gnu/store/" l))
+        (reverse (string-split text #\newline))))
+
+(define (build args)
+  (let ((dry? (arg args "dry_run" #f)))
+    (call-with-values
+        (lambda ()
+          (run (arg args "timeout" 1800)
+               (append (list "guix" "home") (load-flags)
+                       (list "build" home-entry)
+                       (if dry? '("--dry-run") '()))))
+      (lambda (status output)
+        (cond ((not (zero? status))
+               (values #t (scm->json-string
+                           `((status . ,status) (log . ,(tail-lines output 40)))
+                           #:pretty #t)))
+              (dry? (values #f (tail-lines output 200)))
+              (else (values #f (scm->json-string
+                                `((generation . ,(store-path-line output)))
+                                #:pretty #t))))))))
+
+(define (tree dir)
+  (let walk ((rel "") (acc '()))
+    (let ((here (if (string-null? rel) dir (string-append dir "/" rel))))
+      (fold (lambda (name acc)
+              (let* ((r (if (string-null? rel) name (string-append rel "/" name)))
+                     (p (string-append dir "/" r))
+                     (st (lstat p)))
+                (case (stat:type st)
+                  ((symlink) (cons (cons r (readlink p)) acc))
+                  ((directory) (walk r acc))
+                  (else (cons (cons r "file") acc)))))
+            acc
+            (or (scandir here (lambda (n) (not (member n '("." ".."))))) '())))))
+
+(define (manifest-versions generation)
+  (let ((file (string-append generation "/profile/manifest")))
+    (if (file-exists? file)
+        (match (call-with-input-file file read)
+          (('manifest _ ('packages (entries ...)) . _)
+           (filter-map (match-lambda
+                         (((? string? name) version output . _)
+                          (cons (string-append name ":" output) version))
+                         (_ #f))
+                       entries))
+          (_ '()))
+        '())))
+
+(define (small-text? p)
+  (and (file-exists? p)
+       (eq? (stat:type (stat p)) 'regular)
+       (< (stat:size (stat p)) 65536)))
+
+(define (unified a b)
+  (call-with-values (lambda () (run 30 (list "diff" "-u" a b)))
+    (lambda (status output) output)))
+
+(define (alist-diff old new)
+  (let ((keys (delete-duplicates (append (map car old) (map car new)))))
+    (filter-map (lambda (k)
+                  (let ((o (assoc-ref old k)) (n (assoc-ref new k)))
+                    (and (not (equal? o n)) (list k o n))))
+                (sort keys string<?))))
+
+(define (diff args)
+  (let ((generation (let ((g (arg args "generation" #f)))
+                      (and g (file-exists? g) (canonicalize-path g))))
+        (current (readlink (string-append (getenv "HOME") "/.guix-home"))))
+    (cond ((not (and generation (string-prefix? "/gnu/store/" generation)
+                     (file-exists? (string-append generation "/files"))))
+           (values #t "generation must be a home generation store path from build"))
+          (else
+           (let ((files (alist-diff (tree (string-append current "/files"))
+                                    (tree (string-append generation "/files"))))
+                 (packages (alist-diff (manifest-versions current)
+                                       (manifest-versions generation))))
+             (values #f
+                     (scm->json-string
+                      `((current . ,current)
+                        (generation . ,generation)
+                        (files . ,(list->vector
+                                   (map (match-lambda
+                                          ((k o n)
+                                           `((file . ,k)
+                                             (change . ,(cond ((not o) "added")
+                                                              ((not n) "removed")
+                                                              (else "changed")))
+                                             ,@(if (and o n (small-text? o) (small-text? n))
+                                                   `((diff . ,(unified o n)))
+                                                   '()))))
+                                        files)))
+                        (packages . ,(list->vector
+                                      (map (match-lambda
+                                             ((k o n) `((package . ,k)
+                                                        (from . ,(or o 'null))
+                                                        (to . ,(or n 'null)))))
+                                           packages))))
+                      #:pretty #t)))))))
+
+(define (try args)
+  (let ((command (arg args "command" #f)))
+    (if (not command)
+        (values #t "command is required")
+        (call-with-values
+            (lambda ()
+              (run (arg args "timeout" 1800)
+                   (append (list "guix" "home") (load-flags)
+                           (list "container" home-entry "--" "sh" "-c" command))))
+          (lambda (status output)
+            (values (not (zero? status))
+                    (scm->json-string `((status . ,status) (output . ,(tail-lines output 200)))
+                                      #:pretty #t)))))))
+
+(define (generations args)
+  (call-with-values
+      (lambda () (run 60 (list "guix" "home" "list-generations" (arg args "pattern" "1m"))))
+    (lambda (status output) (values (not (zero? status)) output))))
+
+(define (props . specs)
+  `((type . "object")
+    (properties . ,(map (match-lambda
+                          ((name type description)
+                           `(,name (type . ,type) (description . ,description))))
+                        specs))))
+
+(define (required schema . names)
+  (append schema `((required . ,(list->vector names)))))
+
+(define where
+  '(("machine" "string" "host name; defaults to this machine")
+    ("user" "string" "user name; defaults to the current user")))
+
+(define tools
+  `(("machines"
+     "Every machine the config declares: host, class chain, users, which one this is."
+     ,(props))
+    ("desktop"
+     "A user's desktop on a machine: each role with its primary first and fallbacks after, theme, MCP servers, skills, packages."
+     ,(apply props where))
+    ("component"
+     "One component (by name, e.g. niri, claude, or class, e.g. <niri>): class chain, which questions its classes answer, and the text of every file it generates for ~/.config, ~ and /etc."
+     ,(required (apply props
+                       (append where
+                               '(("name" "string" "component name or class name")
+                                 ("build" "boolean" "build generated files that are not plain text (default false)"))))
+                "name"))
+    ("question"
+     "The generics a component answers. Without a name, every question with its default's docstring; with one, every class that answers it."
+     ,(props '("name" "string" "e.g. component-autostart")))
+    ("build"
+     "guix home build of the config as it is on disk. Returns the generation store path; nothing is applied. dry_run lists what would be built or downloaded."
+     ,(props '("dry_run" "boolean" "only report what would be built or substituted")
+             '("timeout" "integer" "seconds, default 1800")))
+    ("diff"
+     "Compare a built home generation with the active one: changed, added and removed files (with unified diffs for small text) and package versions."
+     ,(required (props '("generation" "string" "store path returned by build")) "generation"))
+    ("try"
+     "Run a shell command inside guix home container of the config on disk, isolated from the real home."
+     ,(required (props '("command" "string" "shell command to run in the container")
+                       '("timeout" "integer" "seconds, default 1800"))
+                "command"))
+    ("generations"
+     "List home generations, the active one marked."
+     ,(props '("pattern" "string" "guix generation pattern: 1m (default), 2w, 10..12")))))
+
+(define (call name args)
+  (match name
+    ((or "machines" "desktop" "component" "question") (query name args))
+    ("build" (build args))
+    ("diff" (diff args))
+    ("try" (try args))
+    ("generations" (generations args))
+    (_ (values #t (string-append "unknown tool " name)))))
+
+(define (reply id result)
+  (display (scm->json-string `((jsonrpc . "2.0") (id . ,id) (result . ,result))))
+  (newline)
+  (force-output))
+
+(define (fail id code message)
+  (display (scm->json-string
+            `((jsonrpc . "2.0") (id . ,id) (error (code . ,code) (message . ,message)))))
+  (newline)
+  (force-output))
+
+(define (handle msg)
+  (let ((id (assoc-ref msg "id"))
+        (method (assoc-ref msg "method"))
+        (params (or (assoc-ref msg "params") '())))
+    (when id
+      (match method
+        ("initialize"
+         (reply id `((protocolVersion . ,(arg params "protocolVersion" "2025-06-18"))
+                     (capabilities (tools))
+                     (serverInfo (name . "dots") (version . "0.1")))))
+        ("ping" (reply id '()))
+        ("tools/list"
+         (reply id `((tools . ,(list->vector
+                                (map (match-lambda
+                                       ((name description schema)
+                                        `((name . ,name)
+                                          (description . ,description)
+                                          (inputSchema . ,schema))))
+                                     tools))))))
+        ("tools/call"
+         (call-with-values
+             (lambda ()
+               (catch #t
+                 (lambda () (call (assoc-ref params "name") (arg params "arguments" '())))
+                 (lambda (key . rest)
+                   (values #t (format #f "~a ~s" key rest)))))
+           (lambda (error? text)
+             (reply id `((content . #(((type . "text") (text . ,text))))
+                         (isError . ,error?))))))
+        (_ (fail id -32601 (string-append "no method " method)))))))
+
+(let loop ()
+  (let ((line (read-line)))
+    (unless (eof-object? line)
+      (unless (string-null? (string-trim-both line))
+        (catch #t
+          (lambda () (handle (json-string->scm line)))
+          (lambda (key . rest)
+            (format (current-error-port) "dots-mcp: ~a ~s~%" key rest))))
+      (loop))))

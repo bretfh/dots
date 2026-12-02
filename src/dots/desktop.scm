@@ -6,7 +6,7 @@
   #:use-module (ice-9 format)
   #:use-module (dots core)
   #:use-module (dots input)
-  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
+  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-named-roles desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
 
 ;;; <desktop>: which programs fill each role, and the theme they share.
 
@@ -37,13 +37,18 @@
   (local-file (canonicalize-path (string-append (desktop-assets d) "/" rel))
               #:recursive? recursive?))
 
+(define (desktop-named-roles d)
+  `((compositors . ,(desktop-compositors d)) (notifiers . ,(desktop-notifiers d))
+    (bars . ,(desktop-bars d)) (pickers . ,(desktop-pickers d))
+    (terminals . ,(desktop-terminals d)) (editors . ,(desktop-editors d))
+    (locks . ,(desktop-locks d)) (idlers . ,(desktop-idlers d))
+    (wallpapers . ,(desktop-wallpapers d)) (toolkits . ,(desktop-toolkits d))
+    (agents . ,(desktop-agents d))))
+
 (define (desktop-roles d)
   "Return D's role lists, in declaration order.  Autostart order follows this
 list, so the notifier and the bar come up before the wallpaper."
-  (list (desktop-compositors d) (desktop-notifiers d) (desktop-bars d)
-        (desktop-pickers d) (desktop-terminals d) (desktop-editors d)
-        (desktop-locks d) (desktop-idlers d) (desktop-wallpapers d)
-        (desktop-toolkits d) (desktop-agents d)))
+  (map cdr (desktop-named-roles d)))
 
 (define (desktop-all d)
   "Every component D declares, primary and fallback alike."
