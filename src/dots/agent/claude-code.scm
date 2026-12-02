@@ -5,6 +5,7 @@
   #:use-module (dots desktop)
   #:use-module (dots config json)
   #:use-module (dots agent base)
+  #:use-module (dots theme base)
   #:use-module ((dots packages claude-code) #:prefix pkg:)
   #:export (<claude-code> claude-code))
 
@@ -37,12 +38,17 @@
          `(("claude-code/mcp.json"
             ,(json-file "mcp.json"
                         (json-text `((mcpServers . ,(map server-entry servers))))))))
-     (let ((allow (append-map allowed servers)))
-       (if (null? allow)
-           '()
-           `(("claude-code/settings.json"
-              ,(json-file "settings.json"
-                          (json-text `((permissions (allow . ,(list->vector allow)))))))))))))
+     (let ((allow (append-map allowed servers))
+           (theme (desktop-theme desktop)))
+       `(("claude-code/settings.json"
+          ,(json-file "settings.json"
+                      (json-text
+                       `((theme . ,(if (dark-color? (theme-color-or theme 'console 'bg))
+                                       "dark"
+                                       "light"))
+                         ,@(if (null? allow)
+                               '()
+                               `((permissions (allow . ,(list->vector allow))))))))))))))
 
 (define-method (component-home-files (c <claude-code>) desktop)
   (append (skill-files ".claude/skills" desktop)

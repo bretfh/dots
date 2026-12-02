@@ -76,6 +76,7 @@
   #:use-module (dots shell)
   #:use-module (dots system services lgeh)
   #:use-module (dots theme ef-dream)
+  #:use-module (dots theme switch)
   #:use-module ((dots theme harbor) #:select ((harbor . harbor-theme)))
   #:use-module (dots user)
   #:export (machines %keyboard))
@@ -200,6 +201,7 @@
    (compositors (filter identity (list niri sway harbor)))
    (agents (list claude-code qwen-code codex))
    (theme harbor-theme)
+   (themes (list ef-dream))
    (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))))
 
 
@@ -240,7 +242,7 @@
 (define-method (user-packages (u <bfh>) (m <workstation>))
   (%packages (user-desktop u m)))
 (define-method (user-services (u <bfh>) (m <workstation>))
-  (%services (user-desktop u m)))
+  (%services (user-desktop u m) (user-home-directory u m)))
 (define-method (user-shells (u <bfh>) (m <workstation>)) (list bash zsh fish))
 
 (define (reconfigure command entry)
@@ -339,14 +341,15 @@
                  (home-openssh-configuration
                   (add-keys-to-agent "yes")))))
 
-(define (%services d)
+(define (%services d home)
   (append
    (list (service home-xdg-configuration-files-service-type
-                  (append (desktop-config-files d)
+                  (append (switchable-config-files d home)
                           (%loose-config-files d)))
          (simple-service 'desktop-home-files home-files-service-type
                          (desktop-home-files d)))
    (desktop-services d)
+   (theme-switch-services d home)
    %session-services))
 
 

@@ -44,6 +44,10 @@ Rules:
 
 The `dots` MCP server answers the same questions against the checkout as it is on disk, including uncommitted edits: `machines`, `desktop`, `component` (with the text of every file it generates), `question`. To check an edit, `build` it, then `diff` the returned generation against the active one, or run a command in it with `try`. None of them apply anything; he still runs `update-home` / `update-system`.
 
+## Themes
+
+A desktop's `theme` is the default and `themes` lists the others built beside it. Every theme's files are in the generation under `~/.local/share/dots/themes/NAME`, and the `~/.config` entries that differ between themes point through `~/.local/state/dots/theme`. `dots-theme NAME` repoints that link and runs the theme's `retint` (each primary's `component-retint`, which defaults to its reload). The choice is state: `update-home` keeps it unless the theme is no longer declared.
+
 ## Agents
 
 Agents are the `agents` role: `claude`, `qwen`, `codex` (framework). They all read the desktop's `mcp-servers`, `skills` and `instructions`; each renders them in its own format (`src/dots/agent/`). A new server is an `mcp-server` value in `src/dots/agent/servers.scm` added to a desktop, never JSON written by hand. Codex's file is `/etc/codex/config.toml`, so a server change needs `update-system` as well.

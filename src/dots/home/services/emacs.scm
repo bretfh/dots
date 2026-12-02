@@ -169,6 +169,11 @@ display the current session has. This allows Emacs to survive logout/login."
 (define-method (component-autostart (c <emacs>) desktop)
   "herd restart emacs-daemon")
 
+(define-method (component-retint (c <emacs>) desktop)
+  (string-append "emacsclient -e \"(progn (mapc #'disable-theme custom-enabled-themes) (load-theme '"
+                 (theme-emacs (desktop-theme desktop))
+                 " t))\" >/dev/null"))
+
 ;; The pgtk tool-bar widget is named "emacs-toolbar"; pin it to the theme bg
 ;; so its SVG icons blend in. Carried here so the GTK sheet names no program.
 (define-method (component-gtk-css (c <emacs>))

@@ -23,7 +23,7 @@
             environment-variables environment-paths environment-aliases
             environment-scripts environment-login
             environment-services
-            alias-lines path-export-line))
+            alias-lines path-export-line shell-script))
 
 (define-class <shell> ()
   (name #:init-keyword #:name #:getter shell-name))
@@ -58,7 +58,7 @@
           ((name . command) (string-append "alias " name "='" command "'\n")))
         aliases)))
 
-(define (script name body)
+(define (shell-script name body)
   (computed-file name
                  #~(begin
                      (call-with-output-file #$output
@@ -96,6 +96,6 @@ nothing else on PATH already answers to that name."
                          (map (match-lambda
                                 ((name . body)
                                  (list (string-append ".local/bin/" name)
-                                       (script name body))))
+                                       (shell-script name body))))
                               (environment-scripts env))))
    (append-map (lambda (s) (shell-services s env)) shells)))

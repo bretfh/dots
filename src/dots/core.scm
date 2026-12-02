@@ -37,6 +37,7 @@
             component-exec-flag
             component-autostart
             component-reload
+            component-retint
             component-packages
             component-config-files
             component-home-files
@@ -80,6 +81,7 @@
 (define-generic component-exec-flag)
 (define-generic component-autostart)
 (define-generic component-reload)
+(define-generic component-retint)
 (define-generic component-packages)
 (define-generic component-config-files)
 (define-generic component-home-files)
@@ -126,6 +128,9 @@ watcher has to know what locks the session."
 (define-method (component-reload (c <component>))
   "The command that makes C re-read its config, or #f."
   #f)
+
+(define-method (component-retint (c <component>) desktop)
+  (component-reload c))
 
 (define-method (component-packages (c <component>))
   "Guix package specifications or objects to install for C.  Programs that come

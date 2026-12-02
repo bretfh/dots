@@ -84,6 +84,12 @@ GTK4 apps follow the palette within libadwaita's structure."
 (define-class <gtk> (<toolkit>))
 (define gtk (make <gtk> #:name 'gtk))
 
+(define-method (component-retint (c <gtk>) desktop)
+  (let ((theme (desktop-theme desktop)))
+    (format #f "gsettings set org.gnome.desktop.interface gtk-theme '~a'; gsettings set org.gnome.desktop.interface color-scheme '~a'"
+            (theme-gtk theme)
+            (if (theme-dark? theme) "prefer-dark" "prefer-light"))))
+
 (define-method (component-config-files (c <gtk>) desktop)
   (let* ((theme    (desktop-theme desktop))
          (settings (gtk-settings theme #:extra (desktop-gtk-settings desktop))))

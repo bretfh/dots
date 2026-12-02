@@ -16,7 +16,7 @@
             fonts-mono fonts-sans fonts-size
             shape shape?
             shape-gaps shape-radius shape-border shape-opacity
-            hex->rgba alpha-hex))
+            hex->rgba alpha-hex dark-color?))
 
 (define-record-type* <fonts> fonts make-fonts
   fonts?
@@ -71,3 +71,10 @@ ALPHA in [0, 1]."
 (define (theme-color-or theme role fallback)
   (or (assq-ref (theme-colors theme) role)
       (theme-color theme fallback)))
+
+(define (dark-color? hex)
+  (define (channel start)
+    (string->number (substring hex start (+ start 2)) 16))
+  (let ((r (channel 1)) (g (channel 3)) (b (channel 5)))
+    (< (+ (* 0.2126 r) (* 0.7152 g) (* 0.0722 b))
+       128)))

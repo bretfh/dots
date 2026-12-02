@@ -4,6 +4,8 @@
 
 (define-module (dots home services alacritty)
   #:use-module (oop goops)
+  #:use-module (srfi srfi-1)
+  #:use-module (ice-9 format)
   #:use-module (guix gexp)
   #:use-module (dots theme base)
   #:use-module (dots config toml)
@@ -12,14 +14,9 @@
   #:export (alacritty-config
             <alacritty> alacritty))
 
-(define (alacritty-config theme)
-  "Return the alacritty.toml contents themed from THEME."
+(define (alacritty-colors theme)
   (define (c role) (theme-color theme role))
-  (define font (theme-fonts theme))
-  (toml
-   `((font          (size . ,(fonts-size font)))
-     (font.normal   (family . ,(fonts-mono font)))
-     (colors.primary (background . ,(theme-color-or theme 'console 'bg))
+  `((colors.primary (background . ,(theme-color-or theme 'console 'bg))
                      (foreground . ,(theme-color-or theme 'console-fg 'fg)))
      (colors.cursor  (text . ,(theme-color-or theme 'console 'bg)) (cursor . ,(c 'cursor)))
      (colors.normal  (black . ,(c 'black)) (red . ,(c 'red))
@@ -29,13 +26,35 @@
      (colors.bright  (black . ,(c 'bright-black)) (red . ,(c 'bright-red))
                      (green . ,(c 'bright-green)) (yellow . ,(c 'bright-yellow))
                      (blue . ,(c 'bright-blue)) (magenta . ,(c 'bright-magenta))
-                     (cyan . ,(c 'bright-cyan)) (white . ,(c 'bright-white))))))
+                     (cyan . ,(c 'bright-cyan)) (white . ,(c 'bright-white)))))
+
+(define (alacritty-config theme)
+  "Return the alacritty.toml contents themed from THEME."
+  (define font (theme-fonts theme))
+  (toml
+   (append `((font        (size . ,(fonts-size font)))
+             (font.normal (family . ,(fonts-mono font))))
+           (alacritty-colors theme))))
+
+(define (alacritty-options theme)
+  (append-map (lambda (table)
+                (map (lambda (kv)
+                       (format #f "'~a.~a=\"~a\"'" (car table) (car kv) (cdr kv)))
+                     (cdr table)))
+              (alacritty-colors theme)))
 
 (define-class <alacritty> (<terminal>))
 (define alacritty (make <alacritty> #:name 'alacritty))
 
 ;; `alacritty -e CMD' is how a picker hands a command to this terminal.
 (define-method (component-exec-flag (c <alacritty>)) "-e")
+
+(define-method (component-retint (c <alacritty>) desktop)
+  (string-append
+   "for s in \"$XDG_RUNTIME_DIR\"/Alacritty-*.sock; do "
+   "[ -S \"$s\" ] && alacritty msg -s \"$s\" config -w -1 "
+   (string-join (alacritty-options (desktop-theme desktop)) " ")
+   "; done"))
 
 (define-method (component-config-files (c <alacritty>) desktop)
   `(("alacritty/alacritty.toml"
