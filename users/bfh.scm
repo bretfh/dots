@@ -31,6 +31,10 @@
   #:use-module ((guix packages) #:select (package-version))
   #:use-module ((guix utils) #:select (version-major+minor))
   #:use-module (dots activity)
+  #:use-module (dots agent claude-code)
+  #:use-module (dots agent codex)
+  #:use-module (dots agent qwen-code)
+  #:use-module (dots agent servers)
   #:use-module (dots core)
   #:use-module (dots desktop)
   #:use-module (dots home services alacritty)
@@ -55,21 +59,16 @@
   #:use-module (dots lab network)
   #:use-module (dots lab services lan-forward)
   #:use-module (dots machine)
-  #:use-module (dots mcp 3dpipeline)
   #:use-module (dots packages claude-agent-acp)
   #:use-module (dots packages battlenet)
   #:use-module (dots packages redragon)
   #:use-module (dots packages chatgpt)
-  #:use-module (dots packages claude-code)
   #:use-module (dots packages ghidra)
   #:use-module (dots packages litestream)
   #:use-module (dots packages maple-font)
   #:use-module (dots packages mcp-for-blender)
   #:use-module (dots packages opentofu)
-  #:use-module (dots packages qwen-code)
   #:use-module (dots packages rea)
-  #:use-module ((dots packages node) #:select (node-24))
-  #:use-module ((gnu packages java) #:select (openjdk21))
   #:use-module (dots packages stumpwm)
   #:use-module (dots shell)
   #:use-module (dots system services lgeh)
@@ -185,6 +184,9 @@
    (idlers      (list swayidle))
    (wallpapers  (list swaybg))
    (toolkits    (list gtk))
+   (agents      (list claude-code qwen-code))
+   (mcp-servers (list blender-server rea-server))
+   (skills      (list rea-skill))
    (theme       ef-dream)
    (keyboard    %keyboard)
    (assets      %assets)))
@@ -193,6 +195,7 @@
   (desktop
    (inherit default-desktop)
    (compositors (filter identity (list niri sway harbor)))
+   (agents (list claude-code qwen-code codex))
    (theme harbor-theme)
    (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))))
 
@@ -243,7 +246,7 @@
      (login (desktop-login-script d)))))
 
 (define (%packages d)
-  (append (list claude-code claude-agent-acp qwen-code font-maple-mono-nf
+  (append (list claude-agent-acp font-maple-mono-nf
                 blender mcp-for-blender ghidra rea)
           (filter (negate string?) (desktop-packages d))
           (specifications->packages
@@ -283,26 +286,9 @@
 
 ;; Config files that belong to no desktop component -- they are not a bar or a
 ;; terminal, just files this user wants in ~/.config.
-(define %rea-server
-  (list "\"rea\": {\"command\": \"" (file-append node-24 "/bin/node")
-        "\", \"args\": [\""
-        (file-append rea "/share/rea/node_modules/rea-agents/scripts/rea.mjs")
-        "\", \"mcp\"], \"env\": {\"GHIDRA_INSTALL_DIR\": \""
-        (file-append ghidra "/share/ghidra")
-        "\", \"JAVA_HOME\": \"" (gexp-input openjdk21 "jdk") "\"}}"))
-
 (define (%loose-config-files d)
   `(("common-lisp/source-registry.conf.d/guix.conf"
      ,(desktop-asset d "common-lisp/source-registry.conf.d/guix.conf"))
-    ("claude-code/mcp.json"
-     ,(apply mixed-text-file "mcp.json"
-             "{\"mcpServers\": {\"blender\": {\"command\": \""
-             mcp-for-blender "/bin/mcp-for-blender"
-             "\", \"env\": {\"DISABLE_TELEMETRY\": \"1\"}}, "
-             (append %rea-server '("}}\n"))))
-    ("qwen-code/settings.json"
-     ,(apply mixed-text-file "settings.json"
-             "{\"mcpServers\": {" (append %rea-server '("}}\n"))))
     ,@(let ((dir (string-append "blender/"
                                 (version-major+minor (package-version blender))
                                 "/scripts/")))
@@ -324,17 +310,13 @@
                  (home-openssh-configuration
                   (add-keys-to-agent "yes")))))
 
-(define %claude-skills
-  (let ((skill (file-append rea "/share/rea/node_modules/rea-agents/skills/reverse-engineer-anything")))
-    `((".claude/skills/reverse-engineer-anything" ,skill)
-      (".agents/skills/reverse-engineer-anything" ,skill))))
-
 (define (%services d)
   (append
    (list (service home-xdg-configuration-files-service-type
                   (append (desktop-config-files d)
                           (%loose-config-files d)))
-         (simple-service 'claude-skills home-files-service-type %claude-skills))
+         (simple-service 'desktop-home-files home-files-service-type
+                         (desktop-home-files d)))
    (desktop-services d)
    %session-services))
 
@@ -345,8 +327,14 @@
 
 (define-method (machine-host-name (m <framework>)) "framework")
 
+(define-method (user-desktop (u <bfh>) (m <framework>))
+  (desktop
+   (inherit framework-desktop)
+   (mcp-servers (append (desktop-mcp-servers framework-desktop)
+                        (list (3dpipeline-server (3dpipeline-checkout u m)
+                                                 (3dpipeline-state u m)))))))
+
 ;; bfh drives libvirt here without sudo.
-(define-method (user-desktop (u <bfh>) (m <framework>)) framework-desktop)
 (define-method (user-groups (u <bfh>) (m <framework>))
   (cons "libvirt" (next-method)))
 
@@ -379,16 +367,7 @@
   (string-append (user-home-directory u m) "/.local/state/3dpipeline"))
 
 (define-method (user-services (u <bfh>) (m <framework>))
-  (cons* (simple-service 'claude-3dpipeline home-xdg-configuration-files-service-type
-                         `(("claude-code/mcp-3dpipeline.json"
-                            ,(plain-file "mcp-3dpipeline.json"
-                                         (string-append "{\"mcpServers\": {"
-                                                        (3dpipeline-claude-server (3dpipeline-checkout u m)
-                                                                                  (3dpipeline-state u m))
-                                                        "}}\n")))
-                           ("claude-code/settings.json"
-                            ,(3dpipeline-claude-settings (3dpipeline-state u m)))))
-         (service home-xdg-mime-applications-service-type
+  (cons* (service home-xdg-mime-applications-service-type
                   (home-xdg-mime-applications-configuration
                    (default
                     '((text/html . chrome.desktop)
@@ -465,10 +444,6 @@
                          (list (list "opt/chrome/policies/managed/battlenet.json"
                                      (plain-file "battlenet.json"
                                                  "{\"LocalNetworkAccessAllowedForUrls\": [\"https://account.battle.net\", \"https://us.account.battle.net\"]}\n"))))
-         (simple-service 'codex-3dpipeline etc-service-type
-                         (list (list "codex/config.toml"
-                                     (3dpipeline-codex-config (3dpipeline-checkout bfh m)
-                                                              (3dpipeline-state bfh m)))))
          (simple-service 'ntsync kernel-module-loader-service-type '("ntsync"))
          (udev-rules-service 'ntsync
                              (udev-rule "60-ntsync.rules"

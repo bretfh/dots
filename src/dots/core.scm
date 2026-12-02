@@ -30,7 +30,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (dots theme base)
   #:export (<component> <compositor> <bar> <picker> <terminal> <editor>
-            <notifier> <lock> <idle> <wallpaper> <toolkit>
+            <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>
             component-name
             component-launch
             component-command
@@ -39,6 +39,8 @@
             component-reload
             component-packages
             component-config-files
+            component-home-files
+            component-etc-files
             component-services
             component-xdg-name
             component-gtk-css
@@ -67,6 +69,7 @@
 (define-class <idle>       (<component>))   ; swayidle
 (define-class <wallpaper>  (<component>))   ; swaybg
 (define-class <toolkit>    (<component>))   ; gtk -- skins apps, runs nothing
+(define-class <agent>      (<component>))
 
 
 ;;; the questions. One generic each, each with a default, so adding a question
@@ -79,6 +82,8 @@
 (define-generic component-reload)
 (define-generic component-packages)
 (define-generic component-config-files)
+(define-generic component-home-files)
+(define-generic component-etc-files)
 (define-generic component-services)
 (define-generic component-xdg-name)
 (define-generic component-gtk-css)
@@ -130,6 +135,10 @@ from a service extension or a working tree answer '()."
 (define-method (component-config-files (c <component>) desktop)
   "home-xdg-configuration-files entries for C, generated from DESKTOP."
   '())
+
+(define-method (component-home-files (c <component>) desktop) '())
+
+(define-method (component-etc-files (c <component>) desktop) '())
 
 (define-method (component-services (c <component>) desktop)
   "Guix services C needs -- shepherd daemons, profile extensions.  Only the

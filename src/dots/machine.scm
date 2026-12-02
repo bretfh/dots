@@ -166,16 +166,25 @@
                    (if d (desktop-pam d) '())))
                (machine-users m))))
 
+(define (%desktop-etc-files m)
+  (delete-duplicates
+   (append-map (lambda (u)
+                 (let ((d (user-desktop u m)))
+                   (if d (desktop-etc-files d) '())))
+               (machine-users m))
+   (lambda (a b) (string=? (car a) (car b)))))
+
 (define-method (machine-services (m <workstation>))
-  (cons (simple-service 'desktop-pam pam-root-service-type
-                        (map unix-pam-service (%desktop-pam m)))
-        (with-nonguix-substitutes
-         (modify-services (cons (service gnome-desktop-service-type)
-                                %desktop-services)
-           (network-manager-service-type config =>
-             (network-manager-configuration
-              (inherit config)
-              (dns "none")))))))
+  (cons* (simple-service 'desktop-pam pam-root-service-type
+                         (map unix-pam-service (%desktop-pam m)))
+         (simple-service 'desktop-etc etc-service-type (%desktop-etc-files m))
+         (with-nonguix-substitutes
+          (modify-services (cons (service gnome-desktop-service-type)
+                                 %desktop-services)
+            (network-manager-service-type config =>
+              (network-manager-configuration
+               (inherit config)
+               (dns "none")))))))
 
 
 (define-class <guest> (<machine>))

@@ -6,7 +6,7 @@
   #:use-module (ice-9 format)
   #:use-module (dots core)
   #:use-module (dots input)
-  #:export (desktop desktop? desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
+  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
 
 ;;; <desktop>: which programs fill each role, and the theme they share.
 
@@ -22,6 +22,10 @@
   (idlers      desktop-idlers      (default '()))
   (wallpapers  desktop-wallpapers  (default '()))
   (toolkits    desktop-toolkits    (default '()))
+  (agents      desktop-agents      (default '()))
+  (mcp-servers desktop-mcp-servers (default '()))
+  (skills      desktop-skills      (default '()))
+  (instructions desktop-instructions (default #f))
   (theme       desktop-theme)
   (keyboard    desktop-keyboard    (default %default-keyboard))
   (assets      desktop-assets      (default #f)))
@@ -39,7 +43,7 @@ list, so the notifier and the bar come up before the wallpaper."
   (list (desktop-compositors d) (desktop-notifiers d) (desktop-bars d)
         (desktop-pickers d) (desktop-terminals d) (desktop-editors d)
         (desktop-locks d) (desktop-idlers d) (desktop-wallpapers d)
-        (desktop-toolkits d)))
+        (desktop-toolkits d) (desktop-agents d)))
 
 (define (desktop-all d)
   "Every component D declares, primary and fallback alike."
@@ -62,6 +66,7 @@ list, so the notifier and the bar come up before the wallpaper."
 (define (desktop-idler      d) (primary (desktop-idlers d)))
 (define (desktop-wallpaper  d) (primary (desktop-wallpapers d)))
 (define (desktop-toolkit    d) (primary (desktop-toolkits d)))
+(define (desktop-agent      d) (primary (desktop-agents d)))
 
 (define (desktop-xdg-name d)
   (component-xdg-name (desktop-compositor d)))
@@ -87,6 +92,12 @@ e.g. \"alacritty -e\".  This is what a picker hands off to."
   "home-xdg-configuration-files entries for every component D declares, so a
 fallback keeps its config and switching to it is a one-line change."
   (append-map (lambda (c) (component-config-files c d)) (desktop-all d)))
+
+(define (desktop-home-files d)
+  (append-map (lambda (c) (component-home-files c d)) (desktop-all d)))
+
+(define (desktop-etc-files d)
+  (append-map (lambda (c) (component-etc-files c d)) (desktop-all d)))
 
 (define (desktop-services d)
   "Guix services for D's primaries only -- a demoted program's daemon stops
