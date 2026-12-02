@@ -1,5 +1,6 @@
 (define-module (dots agent claude-code)
   #:use-module (oop goops)
+  #:use-module (guix gexp)
   #:use-module (srfi srfi-1)
   #:use-module (dots core)
   #:use-module (dots desktop)
@@ -11,6 +12,29 @@
 
 (define-component claude-code <agent> #:name 'claude
   (packages (c) (list pkg:claude-code))
+  (usage (c desktop)
+    #~(lambda (days)
+        (let ((since (iso-since days)) (seen (make-hash-table)) (sessions (make-hash-table))
+              (input 0) (output 0) (models '()))
+          (for-each
+           (lambda (file)
+             (each-json-line file "\"usage\""
+               (lambda (e)
+                 (let ((id (ref e "message" "id")) (u (ref e "message" "usage"))
+                       (at (or (ref e "timestamp") "")))
+                   (when (and u id (string>=? at since) (not (hash-ref seen id)))
+                     (hash-set! seen id #t)
+                     (hash-set! sessions (ref e "sessionId") #t)
+                     (set! input (+ input (or (ref u "input_tokens") 0)
+                                    (or (ref u "cache_creation_input_tokens") 0)
+                                    (or (ref u "cache_read_input_tokens") 0)))
+                     (set! output (+ output (or (ref u "output_tokens") 0)))
+                     (let ((m (ref e "message" "model")))
+                       (when (and m (not (string-prefix? "<" m)) (not (member m models)))
+                         (set! models (cons m models)))))))))
+           (files-since (home-path ".claude/projects") ".jsonl" days))
+          `((sessions . ,(hash-count (const #t) sessions)) (input . ,input)
+            (output . ,output) (models . ,models) (limit . #f)))))
   (config-files (c desktop)
     (let ((servers (desktop-mcp-servers desktop)))
       (append

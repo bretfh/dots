@@ -1,21 +1,53 @@
 (define-module (dots agent qwen-code)
   #:use-module (oop goops)
+  #:use-module (guix gexp)
   #:use-module (dots core)
   #:use-module (dots desktop)
   #:use-module (dots config json)
   #:use-module (dots agent base)
+  #:use-module (dots agent models)
   #:use-module ((dots packages qwen-code) #:prefix pkg:)
   #:export (<qwen-code> qwen-code))
 
 (define-component qwen-code <agent> #:name 'qwen
   (packages (c) (list pkg:qwen-code))
+  (ask (c) "qwen -i")
+  (usage (c desktop)
+    #~(lambda (days)
+        (let ((since (iso-since days)) (sessions (make-hash-table))
+              (input 0) (output 0) (models '()))
+          (for-each
+           (lambda (file)
+             (each-json-line file #f
+               (lambda (e)
+                 (when (string>=? (or (ref e "timestamp") "") since)
+                   (hash-set! sessions (ref e "sessionId") #t)
+                   (let ((u (ref e "usageMetadata")))
+                     (when u
+                       (set! input (+ input (or (ref u "promptTokenCount") 0)))
+                       (set! output (+ output (or (ref u "candidatesTokenCount") 0)))))
+                   (let ((m (ref e "model")))
+                     (when (and m (not (member m models)))
+                       (set! models (cons m models))))))))
+           (files-since (home-path ".qwen/projects") ".jsonl" days))
+          `((sessions . ,(hash-count (const #t) sessions)) (input . ,input)
+            (output . ,output) (models . ,models) (limit . #f)))))
   (config-files (c desktop)
-    (let ((servers (desktop-mcp-servers desktop)))
-      (if (null? servers)
+    (let ((servers (desktop-mcp-servers desktop))
+          (models (desktop-models desktop)))
+      (if (and (null? servers) (null? models))
           '()
           `(("qwen-code/settings.json"
              ,(json-file "settings.json"
-                         (json-text `((mcpServers . ,(map server-entry servers))))))))))
+                         (json-text
+                          (append
+                           (if (null? servers)
+                               '()
+                               `((mcpServers . ,(map server-entry servers))))
+                           (if (null? models)
+                               '()
+                               `((modelProviders
+                                  (openai . ,(list->vector (map provider-entry models))))))))))))))
   (home-files (c desktop)
     (append (skill-files ".qwen/skills" desktop)
             (instructions-files ".qwen/QWEN.md" desktop))))
@@ -32,3 +64,9 @@
                 (if (mcp-server-tool-timeout s)
                     `((timeout . ,(* 1000 (mcp-server-tool-timeout s))))
                     '()))))
+
+(define (provider-entry m)
+  `((id . ,(model-name m))
+    (baseUrl . ,(model-base-url m))
+    (envKey . "OPENAI_API_KEY")
+    (description . ,(model-description m))))

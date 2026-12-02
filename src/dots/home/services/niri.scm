@@ -37,6 +37,10 @@
          (list "Mod" "E"      (desktop-editor desktop))
          (list "Mod" "W"      (desktop-wallpaper desktop)))))
 
+(define (agent-binding desktop)
+  (let ((cmd (desktop-agent-command desktop)))
+    (if cmd (list (keybind #:mod "Mod" #:key "A" #:run cmd)) '())))
+
 ;;; Reloading the session means telling every program that can reload to do so.
 (define (reload-binding desktop)
   (keybind #:mod "Mod+Shift" #:key "R"
@@ -103,6 +107,7 @@
 
 (define (niri-bindings desktop)
   (append (launch-bindings desktop)
+          (agent-binding desktop)
           (list (reload-binding desktop))
           %niri-base-bindings
           (numbered-workspace-bindings)))
@@ -203,10 +208,9 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
 (define-component niri <compositor>
   (launch (c) "niri --session")
   (reload (c) "niri msg action load-config-file")
+  (quit (c) "niri msg action quit")
   (config-files (c desktop)
     `(("niri/config.kdl"
        ,(plain-file "config.kdl"
                     (string-append (niri-intro) "\n"
                                    (kdl (niri-config desktop))))))))
-
-(define-method (component-quit   (c <niri>)) "niri msg action quit")

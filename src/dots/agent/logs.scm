@@ -1,0 +1,40 @@
+(define-module (dots agent logs)
+  #:use-module (json)
+  #:use-module (srfi srfi-1)
+  #:use-module (ice-9 ftw)
+  #:use-module (ice-9 rdelim)
+  #:export (home-path files-since each-json-line ref iso-since))
+
+(define (home-path rel) (string-append (getenv "HOME") "/" rel))
+
+(define (iso-since days)
+  (strftime "%Y-%m-%dT%H:%M:%S" (gmtime (- (current-time) (* days 86400)))))
+
+(define (files-since dir suffix days)
+  (let ((cutoff (- (current-time) (* days 86400))))
+    (let walk ((dir dir))
+      (append-map
+       (lambda (name)
+         (let* ((path (string-append dir "/" name))
+                (st (false-if-exception (stat path))))
+           (cond ((not st) '())
+                 ((eq? (stat:type st) 'directory) (walk path))
+                 ((and (string-suffix? suffix name) (>= (stat:mtime st) cutoff)) (list path))
+                 (else '()))))
+       (or (scandir dir (lambda (n) (not (member n '("." "..")))))
+           '())))))
+
+(define (each-json-line file needle proc)
+  (call-with-input-file file
+    (lambda (port)
+      (let loop ()
+        (let ((line (read-line port)))
+          (unless (eof-object? line)
+            (when (or (not needle) (string-contains line needle))
+              (let ((e (false-if-exception (json-string->scm line))))
+                (when e (proc e))))
+            (loop)))))))
+
+(define (ref e . keys)
+  (fold (lambda (k v) (and (pair? v) (let ((x (assoc-ref v k))) (if (eq? x 'null) #f x))))
+        e keys))

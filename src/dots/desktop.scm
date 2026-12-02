@@ -6,7 +6,7 @@
   #:use-module (ice-9 format)
   #:use-module (dots core)
   #:use-module (dots input)
-  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-named-roles desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-themes desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
+  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-named-roles desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-themes desktop-models desktop-agent-command desktop-ask-command desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
 
 ;;; <desktop>: which programs fill each role, and the theme they share.
 
@@ -27,6 +27,7 @@
   (skills      desktop-skills      (default '()))
   (instructions desktop-instructions (default #f))
   (themes      desktop-themes      (default '()))
+  (models      desktop-models      (default '()))
   (theme       desktop-theme)
   (keyboard    desktop-keyboard    (default %default-keyboard))
   (assets      desktop-assets      (default #f)))
@@ -76,6 +77,14 @@ list, so the notifier and the bar come up before the wallpaper."
 
 (define (desktop-xdg-name d)
   (component-xdg-name (desktop-compositor d)))
+
+(define (desktop-agent-command d)
+  (let ((a (desktop-agent d)) (exec (desktop-terminal-exec d)))
+    (and a exec (string-append exec " " (component-launch a)))))
+
+(define (desktop-ask-command d)
+  (let ((a (desktop-agent d)) (exec (desktop-terminal-exec d)))
+    (and a exec (string-append exec " " (component-ask a)))))
 
 (define (desktop-terminal-exec d)
   "Return the command prefix that runs another program inside D's terminal,

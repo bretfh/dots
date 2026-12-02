@@ -52,7 +52,9 @@
             component-layers
             component-quit
             component-environment
-            component-session))
+            component-session
+            component-usage
+            component-ask))
 
 
 
@@ -97,10 +99,16 @@
 (define-generic component-environment)
 (define-generic component-session)
 (define-generic component-pam)
+(define-generic component-usage)
+(define-generic component-ask)
 
 (define-method (component-session (c <component>) desktop) #f)
 
 (define-method (component-gtk-settings (c <component>)) '())
+
+(define-method (component-usage (c <component>) desktop) #f)
+
+(define-method (component-ask (c <component>)) (component-launch c))
 
 (define-method (component-pam (c <component>))
   "PAM service names C authenticates through."
@@ -218,7 +226,7 @@ asked, so a fallback editor never becomes $EDITOR."
       (retint . 2) (packages . 1) (config-files . 2) (home-files . 2)
       (etc-files . 2) (services . 2) (xdg-name . 1) (gtk-css . 1)
       (gtk-import . 1) (gtk-settings . 1) (pam . 1) (layers . 1) (quit . 1)
-      (environment . 1) (session . 2))))
+      (environment . 1) (session . 2) (usage . 2) (ask . 1))))
 
 (define (question-generic q)
   (module-ref (current-module) (symbol-append 'component- q)))

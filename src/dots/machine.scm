@@ -9,6 +9,7 @@
   #:use-module (gnu system linux-initrd)
   #:use-module ((dots input) #:prefix in:)
   #:use-module (dots hardening)
+  #:use-module (dots crash)
   #:use-module (dots user)
   #:use-module (dots desktop)
   #:use-module (gnu services)
@@ -178,13 +179,15 @@
   (cons* (simple-service 'desktop-pam pam-root-service-type
                          (map unix-pam-service (%desktop-pam m)))
          (simple-service 'desktop-etc etc-service-type (%desktop-etc-files m))
-         (with-nonguix-substitutes
-          (modify-services (cons (service gnome-desktop-service-type)
-                                 %desktop-services)
-            (network-manager-service-type config =>
-              (network-manager-configuration
-               (inherit config)
-               (dns "none")))))))
+         (append
+          (crash-capture-services)
+          (with-nonguix-substitutes
+           (modify-services (cons (service gnome-desktop-service-type)
+                                  %desktop-services)
+             (network-manager-service-type config =>
+               (network-manager-configuration
+                (inherit config)
+                (dns "none"))))))))
 
 
 (define-class <guest> (<machine>))

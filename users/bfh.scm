@@ -36,9 +36,7 @@
   #:use-module (dots agent qwen-code)
   #:use-module (dots agent servers)
   #:use-module (dots core)
-  #:use-module (dots deferred)
-  #:use-module (dots introspect)
-  #:use-module (dots agent base)
+  #:use-module (dots agent skills)
   #:use-module (dots desktop)
   #:use-module (dots home services alacritty)
   #:use-module (dots home services bash)
@@ -77,6 +75,9 @@
   #:use-module (dots system services lgeh)
   #:use-module (dots theme ef-dream)
   #:use-module (dots theme switch)
+  #:use-module (dots crash)
+  #:use-module (dots agent models)
+  #:use-module (dots agent tools)
   #:use-module ((dots theme harbor) #:select ((harbor . harbor-theme)))
   #:use-module (dots user)
   #:export (machines %keyboard))
@@ -202,6 +203,10 @@
    (agents (list claude-code qwen-code codex))
    (theme harbor-theme)
    (themes (list ef-dream))
+   (models (list (model
+                  (name "qwen-local")
+                  (file "/home/bfh/models/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf")
+                  (description "Local Qwen3.6-35B-A3B via llama-server"))))
    (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))))
 
 
@@ -210,21 +215,14 @@
 (define bfh (make <bfh> #:name "bfh"))
 (define-method (user-comment (u <bfh>) m) "some guy")
 (define-method (user-groups (u <bfh>) m) '("wheel"))
-(define dots-skill
-  (skill
-   (name "dots")
-   (directory
-    (file-union "dots-skill"
-                `(("SKILL.md" ,(local-file "bfh/skills/dots/SKILL.md"))
-                  ("reference.md" ,(deferred-text-file
-                                    "reference.md"
-                                    (lambda () (reference-markdown machines)))))))))
+(define (bfh-dots-skill)
+  (dots-skill machines #:notes (local-file "bfh/skills/dots/notes.md")))
 
 (define (bfh-desktop d u m . servers)
   (let ((home (user-home-directory u m)))
     (desktop
      (inherit d)
-     (skills (cons dots-skill (desktop-skills d)))
+     (skills (cons* (bfh-dots-skill) crash-skill (desktop-skills d)))
      (mcp-servers
       (append (desktop-mcp-servers d)
               (list (dots-server home %root '(users bfh)
@@ -350,6 +348,8 @@
                          (desktop-home-files d)))
    (desktop-services d)
    (theme-switch-services d home)
+   (agent-tool-services d)
+   (model-services d)
    %session-services))
 
 

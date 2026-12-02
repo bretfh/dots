@@ -10,6 +10,33 @@
 
 (define-component codex <agent>
   (packages (c) '())
+  (usage (c desktop)
+    #~(lambda (days)
+        (let ((since (iso-since days)) (sessions 0) (input 0) (output 0)
+              (limit #f) (limit-at ""))
+          (for-each
+           (lambda (file)
+             (let ((total #f))
+               (each-json-line file "token_count"
+                 (lambda (e)
+                   (let ((at (or (ref e "timestamp") "")))
+                     (when (string>=? at since)
+                       (let ((t (ref e "payload" "info" "total_token_usage")))
+                         (when t (set! total t)))
+                       (let ((p (ref e "payload" "rate_limits" "primary")))
+                         (when (and p (string>? at limit-at))
+                           (set! limit p)
+                           (set! limit-at at)))))))
+               (when total
+                 (set! sessions (+ sessions 1))
+                 (set! input (+ input (or (ref total "input_tokens") 0)))
+                 (set! output (+ output (or (ref total "output_tokens") 0))))))
+           (files-since (home-path ".codex/sessions") ".jsonl" days))
+          `((sessions . ,sessions) (input . ,input) (output . ,output) (models . ())
+            (limit . ,(and limit
+                           `((used . ,(ref limit "used_percent"))
+                             (window-minutes . ,(ref limit "window_minutes"))
+                             (resets-at . ,(ref limit "resets_at")))))))))
   (etc-files (c desktop)
     (let ((servers (desktop-mcp-servers desktop)))
       (if (null? servers)
