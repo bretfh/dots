@@ -18,17 +18,23 @@
               (input 0) (output 0) (models '()))
           (for-each
            (lambda (file)
-             (each-json-line file #f
-               (lambda (e)
-                 (when (string>=? (or (ref e "timestamp") "") since)
-                   (hash-set! sessions (ref e "sessionId") #t)
-                   (let ((u (ref e "usageMetadata")))
-                     (when u
-                       (set! input (+ input (or (ref u "promptTokenCount") 0)))
-                       (set! output (+ output (or (ref u "candidatesTokenCount") 0)))))
-                   (let ((m (ref e "model")))
-                     (when (and m (not (member m models)))
-                       (set! models (cons m models))))))))
+             (for-each
+              (match-lambda
+                ((at session in out model)
+                 (when (string>=? at since)
+                   (hash-set! sessions session #t)
+                   (when in
+                     (set! input (+ input in))
+                     (set! output (+ output out)))
+                   (when (and model (not (member model models)))
+                     (set! models (cons model models))))))
+              (json-lines file #f
+                (lambda (e)
+                  (let ((u (ref e "usageMetadata")))
+                    (list (or (ref e "timestamp") "") (ref e "sessionId")
+                          (and u (or (ref u "promptTokenCount") 0))
+                          (and u (or (ref u "candidatesTokenCount") 0))
+                          (ref e "model")))))))
            (files-since (home-path ".qwen/projects") ".jsonl" days))
           `((sessions . ,(hash-count (const #t) sessions)) (input . ,input)
             (output . ,output) (models . ,models) (limit . #f)))))

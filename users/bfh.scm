@@ -223,6 +223,7 @@
     (desktop
      (inherit d)
      (skills (cons* (bfh-dots-skill) crash-skill (desktop-skills d)))
+     (instructions (dots-instructions %root))
      (mcp-servers
       (append (desktop-mcp-servers d)
               (list (dots-server home %root '(users bfh)

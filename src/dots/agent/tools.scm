@@ -15,6 +15,8 @@
                   (and reader
                        #~(list #$(symbol->string (component-name a))
                                #$(eq? a (desktop-agent d))
+                               #$(let ((exec (desktop-terminal-exec d)))
+                                   (and exec (string-append exec " " (component-launch a))))
                                #$reader))))
               (desktop-agents d)))
 
@@ -31,8 +33,9 @@
                (_ 7)))
            (define results
              (map (match-lambda
-                    ((name default? reader) (list name default? (reader days))))
+                    ((name default? command reader) (list name default? command (reader days))))
                   (list #$@(usage-entries d))))
+           (prune-json-cache 30)
            (define (tokens n)
              (cond ((>= n 1000000) (format #f "~,1fM" (/ n 1000000.)))
                    ((>= n 1000) (format #f "~,1fk" (/ n 1000.)))
@@ -47,7 +50,7 @@
            (format #t "last ~a days~%" days)
            (for-each
             (match-lambda
-              ((name default? r)
+              ((name default? command r)
                (format #t "~a~10a ~4d sessions  in ~8a out ~8a ~a ~a~%"
                        (if default? "*" " ") name
                        (assoc-ref r 'sessions)
@@ -64,10 +67,10 @@
                (lambda (port)
                  (format port "(~{~a~^~% ~})~%"
                          (map (match-lambda
-                                ((name default? r)
+                                ((name default? command r)
                                  (let ((l (assoc-ref r 'limit)))
-                                   (format #f "(:agent ~s :default ~a :days ~a :sessions ~a :input ~a :output ~a :models (~{~s~^ ~})~@[ :limit ~a~])"
-                                           name (if default? "t" "nil") days
+                                   (format #f "(:agent ~s :default ~a :command ~a :days ~a :sessions ~a :input ~a :output ~a :models (~{~s~^ ~})~@[ :limit ~a~])"
+                                           name (if default? "t" "nil") (if command (format #f "~s" command) "nil") days
                                            (assoc-ref r 'sessions) (assoc-ref r 'input)
                                            (assoc-ref r 'output) (assoc-ref r 'models)
                                            (and l (format #f "(:used ~a :window-minutes ~a :resets-at ~a)"

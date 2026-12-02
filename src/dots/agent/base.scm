@@ -34,5 +34,11 @@
   (let ((file (desktop-instructions desktop)))
     (if file (list (list path file)) '())))
 
+(define %json-files (make-hash-table))
+
 (define (json-file name pieces)
-  (apply mixed-text-file name (append pieces '("\n"))))
+  (let ((key (cons name pieces)))
+    (or (hash-ref %json-files key)
+        (let ((file (apply mixed-text-file name (append pieces '("\n")))))
+          (hash-set! %json-files key file)
+          file))))

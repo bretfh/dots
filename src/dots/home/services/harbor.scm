@@ -28,27 +28,14 @@
    (default-value #f)
    (description "Harbor, in the home profile.")))
 
-(define-class <harbor-bar> (<bar>))
-(define harbor-bar (make <harbor-bar> #:name 'harbor-bar))
-
-(define-method (component-packages (c <harbor-bar>)) '())
-(define-method (component-launch (c <harbor-bar>)) "harbor")
-
-(define-method (component-services (c <harbor-bar>) desktop)
-  (list (service home-harbor-service-type)))
-
-(define-method (component-config-files (c <harbor-bar>) desktop)
-  `(("harbor/init.lisp" ,(desktop-asset desktop "harbor/init.lisp"))))
-
-(define-method (component-layers (c <harbor-bar>))
-  '(("harbor" (layer . "top") (radius . 12) (blur? . #t))))
-
-(define-class <harbor> (<compositor>))
-(define harbor (make <harbor> #:name 'harbor))
-
-(define-method (component-launch (c <harbor>)) "harbor-session")
-(define-method (component-xdg-name (c <harbor>)) "Harbor")
-(define-method (component-pam (c <harbor>)) '("harbor"))
+(define-component harbor-bar <bar>
+  (packages (c) '())
+  (launch (c) "harbor")
+  (services (c desktop) (list (service home-harbor-service-type)))
+  (config-files (c desktop)
+    `(("harbor/init.lisp" ,(desktop-asset desktop "harbor/init.lisp"))))
+  (layers (c)
+    '(("harbor" (layer . "top") (radius . 12) (blur? . #t)))))
 
 (define (harbor-gsettings desktop)
   (list "gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'"
@@ -93,12 +80,17 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
             (keyboard-options-string keyboard))))
 
 (define (harbor-init desktop)
-  (let ((terminal (and=> (desktop-terminal desktop) component-launch)))
+  (let ((terminal (and=> (desktop-terminal desktop) component-launch))
+        (agent (desktop-agent-command desktop)))
     (string-append
      "(in-package #:harbor/user)\n\n"
      "(load-desk)\n"
      "(start-slynk)\n"
-     (if terminal (format #f "(setq-default 'terminal ~s)\n" terminal) ""))))
+     (if terminal (format #f "(setq-default 'terminal ~s)\n" terminal) "")
+     (if agent
+         (format #f "(global-set-key \"s-a\" '(run ~s))\n"
+                 (string-append "setsid -f " agent))
+         ""))))
 
 (define %harbor-portals "\
 [preferred]
@@ -107,21 +99,6 @@ org.freedesktop.impl.portal.Access=gtk;
 org.freedesktop.impl.portal.Notification=gtk;
 org.freedesktop.impl.portal.Secret=gnome-keyring;
 ")
-
-(define-method (component-config-files (c <harbor>) desktop)
-  `(("harbor/autostart"
-     ,(plain-file "harbor-autostart"
-                  (string-concatenate
-                   (map (lambda (line) (string-append line " &\n"))
-                        (harbor-autostarts desktop)))))
-    ("harbor/session.lisp"
-     ,(plain-file "harbor-session.lisp" (harbor-init desktop)))
-    ("harbor/environment"
-     ,(plain-file "harbor-environment" (harbor-environment desktop)))
-    ("harbor/mako"
-     ,(plain-file "harbor-mako" (harbor-mako desktop)))
-    ("xdg-desktop-portal/harbor-portals.conf"
-     ,(plain-file "harbor-portals.conf" %harbor-portals))))
 
 (define %init "\
 #!/bin/sh
@@ -206,9 +183,6 @@ exec ~a -c ~a~%"
 the desktop.")
       (license license:gpl3+)))
 
-(define-method (component-packages (c <harbor>))
-  (list harbor-session font-nunito "glib:bin" "gsettings-desktop-schemas"))
-
 (define harbor-login
   (package
     (name "harbor-login")
@@ -246,8 +220,6 @@ DesktopNames=Harbor~%"
 harbor-session the user's home profile holds, so the login screen never has to
 change when Harbor does.")
     (license license:gpl3+)))
-
-(define-method (component-session (c <harbor>) desktop) harbor-login)
 
 (define %harbor-gtk-css "\
 headerbar, .titlebar:not(headerbar) {
@@ -360,9 +332,27 @@ button.destructive-action {
 .sidebar, .navigation-sidebar, placessidebar { background-color: #e0dcd5; }
 ")
 
-(define-method (component-gtk-css (c <harbor>)) %harbor-gtk-css)
-
-(define-method (component-gtk-import (c <harbor>)) "harbor-accent.css")
-
-(define-method (component-gtk-settings (c <harbor>))
-  '((gtk-decoration-layout . "close,minimize,maximize:")))
+(define-component harbor <compositor>
+  (launch (c) "harbor-session")
+  (xdg-name (c) "Harbor")
+  (pam (c) '("harbor"))
+  (packages (c)
+    (list harbor-session font-nunito "glib:bin" "gsettings-desktop-schemas"))
+  (session (c desktop) harbor-login)
+  (gtk-css (c) %harbor-gtk-css)
+  (gtk-import (c) "harbor-accent.css")
+  (gtk-settings (c) '((gtk-decoration-layout . "close,minimize,maximize:")))
+  (config-files (c desktop)
+    `(("harbor/autostart"
+       ,(plain-file "harbor-autostart"
+                    (string-concatenate
+                     (map (lambda (line) (string-append line " &\n"))
+                          (harbor-autostarts desktop)))))
+      ("harbor/session.lisp"
+       ,(plain-file "harbor-session.lisp" (harbor-init desktop)))
+      ("harbor/environment"
+       ,(plain-file "harbor-environment" (harbor-environment desktop)))
+      ("harbor/mako"
+       ,(plain-file "harbor-mako" (harbor-mako desktop)))
+      ("xdg-desktop-portal/harbor-portals.conf"
+       ,(plain-file "harbor-portals.conf" %harbor-portals)))))

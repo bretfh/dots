@@ -73,9 +73,10 @@
                         (false-if-exception
                          (call-with-output-file (string-append activity "/crash-" id ".lisp")
                            (lambda (out)
-                             (format out "(:title ~s :owner \"crash\" :state :attention :detail ~s :started ~a :ended ~a)~%"
+                             (format out "(:title ~s :owner \"crash\" :state :attention :detail ~s :action-label \"Hand to the agent\" :action ~s :started ~a :ended ~a)~%"
                                      (string-append comm " crashed")
-                                     (format #f "Signal ~a. Run dots-crash ~a to hand it to the agent." signal id)
+                                     (format #f "Signal ~a. dots-crash ~a hands it to the agent." signal id)
+                                     (string-append "dots-crash " id)
                                      time time)))))
                       (primitive-exit 0))
                     (waitpid child))))))

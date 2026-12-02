@@ -6,10 +6,12 @@
   #:use-module (dots desktop)
   #:use-module (dots config toml)
   #:use-module (dots agent base)
+  #:use-module (dots agent models)
+  #:use-module ((dots packages chatgpt) #:select (chatgpt))
   #:export (<codex> codex))
 
 (define-component codex <agent>
-  (packages (c) '())
+  (packages (c) (list chatgpt))
   (usage (c desktop)
     #~(lambda (days)
         (let ((since (iso-since days)) (sessions 0) (input 0) (output 0)
@@ -17,20 +19,25 @@
           (for-each
            (lambda (file)
              (let ((total #f))
-               (each-json-line file "token_count"
-                 (lambda (e)
-                   (let ((at (or (ref e "timestamp") "")))
-                     (when (string>=? at since)
-                       (let ((t (ref e "payload" "info" "total_token_usage")))
-                         (when t (set! total t)))
-                       (let ((p (ref e "payload" "rate_limits" "primary")))
-                         (when (and p (string>? at limit-at))
-                           (set! limit p)
-                           (set! limit-at at)))))))
+               (for-each
+                (match-lambda
+                  ((at in out p)
+                   (when (string>=? at since)
+                     (when in (set! total (cons in out)))
+                     (when (and p (string>? at limit-at))
+                       (set! limit p)
+                       (set! limit-at at)))))
+                (json-lines file "\"type\":\"token_count\""
+                  (lambda (e)
+                    (let ((t (ref e "payload" "info" "total_token_usage")))
+                      (list (or (ref e "timestamp") "")
+                            (and t (or (ref t "input_tokens") 0))
+                            (and t (or (ref t "output_tokens") 0))
+                            (ref e "payload" "rate_limits" "primary"))))))
                (when total
                  (set! sessions (+ sessions 1))
-                 (set! input (+ input (or (ref total "input_tokens") 0)))
-                 (set! output (+ output (or (ref total "output_tokens") 0))))))
+                 (set! input (+ input (car total)))
+                 (set! output (+ output (cdr total))))))
            (files-since (home-path ".codex/sessions") ".jsonl" days))
           `((sessions . ,sessions) (input . ,input) (output . ,output) (models . ())
             (limit . ,(and limit
@@ -38,12 +45,14 @@
                              (window-minutes . ,(ref limit "window_minutes"))
                              (resets-at . ,(ref limit "resets_at")))))))))
   (etc-files (c desktop)
-    (let ((servers (desktop-mcp-servers desktop)))
-      (if (null? servers)
+    (let ((servers (desktop-mcp-servers desktop))
+          (models (desktop-models desktop)))
+      (if (and (null? servers) (null? models))
           '()
           `(("codex/config.toml"
              ,(apply mixed-text-file "config.toml"
-                     (append (toml-text (append-map server-tables servers))
+                     (append (toml-text (append (append-map server-tables servers)
+                                                (append-map model-tables models)))
                              '("\n"))))))))
   (home-files (c desktop)
     (append (skill-files ".agents/skills" desktop)
@@ -69,3 +78,8 @@
      (map (lambda (tool)
             `(,(string-append table ".tools." tool) (approval_mode . "approve")))
           (mcp-server-approved s)))))
+
+(define (model-tables m)
+  `((,(string-append "model_providers." (model-name m))
+     (name . ,(model-description m))
+     (base_url . ,(model-base-url m)))))

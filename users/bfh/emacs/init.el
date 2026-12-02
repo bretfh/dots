@@ -985,8 +985,7 @@ global default face the daemon's GUI frames inherit."
   :ensure nil
   :config
   (defun my/load-theme (&rest _)
-    (unless (memq 'ef-dream custom-enabled-themes)
-      (load-theme 'ef-dream t)))
+    (load (locate-user-emacs-file "theme") nil t))
   (if (daemonp)
       (add-hook 'server-after-make-frame-hook #'my/load-theme)
     (my/load-theme)))

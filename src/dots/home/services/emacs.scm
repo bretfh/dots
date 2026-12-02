@@ -153,37 +153,32 @@ display the current session has. This allows Emacs to survive logout/login."
 
 ;;; the component
 
-(define-class <emacs> (<editor>))
-(define emacs (make <emacs> #:name 'emacs))
+(define (emacs-theme-el desktop)
+  (let ((name (theme-emacs (desktop-theme desktop))))
+    (plain-file "emacs-theme.el"
+                (string-append "(unless (memq '" name " custom-enabled-themes)\n"
+                               "  (mapc #'disable-theme custom-enabled-themes)\n"
+                               "  (load-theme '" name " t))\n"))))
 
-;; emacs-pgtk comes from the service's profile extension above, not the
-;; package list.
-(define-method (component-packages (c <emacs>)) '())
-
-;; A window from the running daemon -- never a competing instance.
-(define-method (component-launch  (c <emacs>)) "emacsclient -c")
-;; $EDITOR: a frame in the terminal that spawned it.
-(define-method (component-command (c <emacs>)) "emacsclient -t")
-
-;; pgtk emacs needs a live wayland display to make gui frames, and the home
-;; shepherd outlives the session. Rebinding the daemon to the new display is
-;; emacs's own session startup, not something the compositor should know.
-(define-method (component-autostart (c <emacs>) desktop)
-  "herd restart emacs-daemon")
-
-(define-method (component-retint (c <emacs>) desktop)
-  (string-append "emacsclient -e \"(progn (mapc #'disable-theme custom-enabled-themes) (load-theme '"
-                 (theme-emacs (desktop-theme desktop))
-                 " t))\" >/dev/null"))
-
-;; The pgtk tool-bar widget is named "emacs-toolbar"; pin it to the theme bg
-;; so its SVG icons blend in. Carried here so the GTK sheet names no program.
-(define-method (component-gtk-css (c <emacs>))
-  "#emacs-toolbar { background-color: @theme_bg_color; }")
-
-(define-method (component-services (c <emacs>) desktop)
-  (list (service home-emacs-config-service-type)))
-
-(define-method (component-config-files (c <emacs>) desktop)
-  `(("emacs/early-init.el" ,(desktop-asset desktop "emacs/early-init.el"))
-    ("emacs/init.el"       ,(desktop-asset desktop "emacs/init.el"))))
+(define-component emacs <editor>
+  ;; emacs-pgtk comes from the service's profile extension above, not the
+  ;; package list.
+  (packages (c) '())
+  ;; A window from the running daemon -- never a competing instance.
+  (launch (c) "emacsclient -c")
+  ;; $EDITOR: a frame in the terminal that spawned it.
+  (command (c) "emacsclient -t")
+  ;; pgtk emacs needs a live wayland display to make gui frames, and the home
+  ;; shepherd outlives the session. Rebinding the daemon to the new display is
+  ;; emacs's own session startup, not something the compositor should know.
+  (autostart (c desktop) "herd restart emacs-daemon")
+  (retint (c desktop)
+    "emacsclient -e \"(load (locate-user-emacs-file \\\"theme\\\") nil t)\" >/dev/null")
+  ;; The pgtk tool-bar widget is named "emacs-toolbar"; pin it to the theme bg
+  ;; so its SVG icons blend in. Carried here so the GTK sheet names no program.
+  (gtk-css (c) "#emacs-toolbar { background-color: @theme_bg_color; }")
+  (services (c desktop) (list (service home-emacs-config-service-type)))
+  (config-files (c desktop)
+    `(("emacs/early-init.el" ,(desktop-asset desktop "emacs/early-init.el"))
+      ("emacs/init.el"       ,(desktop-asset desktop "emacs/init.el"))
+      ("emacs/theme.el"      ,(emacs-theme-el desktop)))))

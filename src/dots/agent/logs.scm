@@ -2,8 +2,9 @@
   #:use-module (json)
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 ftw)
+  #:use-module (ice-9 match)
   #:use-module (ice-9 rdelim)
-  #:export (home-path files-since each-json-line ref iso-since))
+  #:export (home-path files-since json-lines prune-json-cache ref iso-since))
 
 (define (home-path rel) (string-append (getenv "HOME") "/" rel))
 
@@ -24,17 +25,60 @@
        (or (scandir dir (lambda (n) (not (member n '("." "..")))))
            '())))))
 
-(define (each-json-line file needle proc)
-  (call-with-input-file file
-    (lambda (port)
-      (let loop ()
-        (let ((line (read-line port)))
-          (unless (eof-object? line)
-            (when (or (not needle) (string-contains line needle))
-              (let ((e (false-if-exception (json-string->scm line))))
-                (when e (proc e))))
-            (loop)))))))
+(define (cache-dir)
+  (string-append (or (getenv "XDG_CACHE_HOME") (home-path ".cache")) "/dots/agents"))
+
+(define (make-directories dir)
+  (unless (file-exists? dir)
+    (make-directories (dirname dir))
+    (mkdir dir)))
+
+(define (cache-file key)
+  (string-append (cache-dir) "/"
+                 (number->string (string-hash (object->string key)) 16) ".scm"))
+
+(define (read-cache file key size)
+  (match (false-if-exception (call-with-input-file file read))
+    (((? (lambda (k) (equal? k key))) offset records)
+     (if (<= offset size) (values offset records) (values 0 '())))
+    (_ (values 0 '()))))
+
+(define (write-cache file key offset records)
+  (make-directories (dirname file))
+  (let ((tmp (string-append file ".tmp")))
+    (call-with-output-file tmp
+      (lambda (port) (write (list key offset records) port)))
+    (rename-file tmp file)))
+
+(define (json-lines file needle extract)
+  (let* ((st (stat file))
+         (key (list (car (command-line)) file (stat:ino st) needle))
+         (cache (cache-file key)))
+    (call-with-values (lambda () (read-cache cache key (stat:size st)))
+      (lambda (offset records)
+        (call-with-input-file file
+          (lambda (port)
+            (seek port offset SEEK_SET)
+            (let loop ((offset offset) (records records))
+              (match (read-line port 'split)
+                ((line . (? eof-object?))
+                 (write-cache cache key offset records)
+                 (reverse records))
+                ((line . _)
+                 (let ((r (and (or (not needle) (string-contains line needle))
+                               (let ((e (false-if-exception (json-string->scm line))))
+                                 (and e (extract e))))))
+                   (loop (ftell port) (if r (cons r records) records))))))))))))
 
 (define (ref e . keys)
   (fold (lambda (k v) (and (pair? v) (let ((x (assoc-ref v k))) (if (eq? x 'null) #f x))))
         e keys))
+
+(define (prune-json-cache days)
+  (let ((dir (cache-dir))
+        (cutoff (- (current-time) (* days 86400))))
+    (for-each (lambda (name)
+                (let ((path (string-append dir "/" name)))
+                  (when (< (stat:mtime (stat path)) cutoff)
+                    (delete-file path))))
+              (or (scandir dir (lambda (n) (string-suffix? ".scm" n))) '()))))
