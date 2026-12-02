@@ -284,38 +284,33 @@ appended last so the cascade picks them."
          (var "cmd-quit"     (and=> (desktop-compositor desktop) component-quit)))
    "\n"))
 
-(define-class <eww> (<bar>))
-(define eww (make <eww> #:name 'eww))
-
-(define-method (component-launch (c <eww>)) "eww open-many echo bar")
-(define-method (component-reload (c <eww>)) "eww reload")
-
-;;; The bar and the echo are square and edge-to-edge; only the popups on the
-;;; overlay layer are rounded, so their blur must be clipped to the same
-;;; radius as their CSS corners or a square blur boxes them off.
-(define-method (component-layers (c <eww>))
-  '(("gtk-layer-shell" (radius . 0) (blur? . #t))
-    ("gtk-layer-shell" (layer . "overlay") (radius . 20))))
-
-(define-method (component-services (c <eww>) desktop)
-  (list (service home-eww-broker-service-type)))
-
-(define-method (component-config-files (c <eww>) desktop)
-  (define (curated name)
-    (list (string-append "eww/" name)
-          (desktop-asset desktop (string-append "eww/" name))))
-  `(("eww/eww.scss"
-     ,(plain-file "eww.scss" (eww-style (desktop-theme desktop))))
-    ("eww/eww.yuck"
-     ,(plain-file "eww.yuck"
-                  (string-append (session-vars-yuck desktop) "\n"
-                                 (combined-yuck (desktop-assets desktop)))))
-    ,(curated "broker.bb")
-    ,(curated "eww-rpc")
-    ,(curated "menu-toggle")
-    ,(curated "niri-window-switch.bb")
-    ,(curated "brightness")
-    ,(curated "brightness-set")))
+(define-component eww <bar>
+  (launch (c) "eww open-many echo bar")
+  (reload (c) "eww reload")
+  ;; The bar and the echo are square and edge-to-edge; only the popups on the
+  ;; overlay layer are rounded, so their blur must be clipped to the same
+  ;; radius as their CSS corners or a square blur boxes them off.
+  (layers (c)
+    '(("gtk-layer-shell" (radius . 0) (blur? . #t))
+      ("gtk-layer-shell" (layer . "overlay") (radius . 20))))
+  (services (c desktop)
+    (list (service home-eww-broker-service-type)))
+  (config-files (c desktop)
+    (define (curated name)
+      (list (string-append "eww/" name)
+            (desktop-asset desktop (string-append "eww/" name))))
+    `(("eww/eww.scss"
+       ,(plain-file "eww.scss" (eww-style (desktop-theme desktop))))
+      ("eww/eww.yuck"
+       ,(plain-file "eww.yuck"
+                    (string-append (session-vars-yuck desktop) "\n"
+                                   (combined-yuck (desktop-assets desktop)))))
+      ,(curated "broker.bb")
+      ,(curated "eww-rpc")
+      ,(curated "menu-toggle")
+      ,(curated "niri-window-switch.bb")
+      ,(curated "brightness")
+      ,(curated "brightness-set"))))
 
 (define (home-eww-broker-shepherd-service config)
   (list

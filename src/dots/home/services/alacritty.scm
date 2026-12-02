@@ -43,20 +43,16 @@
                      (cdr table)))
               (alacritty-colors theme)))
 
-(define-class <alacritty> (<terminal>))
-(define alacritty (make <alacritty> #:name 'alacritty))
-
-;; `alacritty -e CMD' is how a picker hands a command to this terminal.
-(define-method (component-exec-flag (c <alacritty>)) "-e")
-
-(define-method (component-retint (c <alacritty>) desktop)
-  (string-append
-   "for s in \"$XDG_RUNTIME_DIR\"/Alacritty-*.sock; do "
-   "[ -S \"$s\" ] && alacritty msg -s \"$s\" config -w -1 "
-   (string-join (alacritty-options (desktop-theme desktop)) " ")
-   "; done"))
-
-(define-method (component-config-files (c <alacritty>) desktop)
-  `(("alacritty/alacritty.toml"
-     ,(plain-file "alacritty.toml"
-                  (alacritty-config (desktop-theme desktop))))))
+(define-component alacritty <terminal>
+  ;; `alacritty -e CMD' is how a picker hands a command to this terminal.
+  (exec-flag (c) "-e")
+  (retint (c desktop)
+    (string-append
+     "for s in \"$XDG_RUNTIME_DIR\"/Alacritty-*.sock; do "
+     "[ -S \"$s\" ] && alacritty msg -s \"$s\" config -w -1 "
+     (string-join (alacritty-options (desktop-theme desktop)) " ")
+     "; done"))
+  (config-files (c desktop)
+    `(("alacritty/alacritty.toml"
+       ,(plain-file "alacritty.toml"
+                    (alacritty-config (desktop-theme desktop)))))))

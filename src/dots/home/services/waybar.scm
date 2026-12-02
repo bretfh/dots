@@ -33,11 +33,9 @@
      ("#battery.critical:not(.charging)"
       (background-color . ,(c 'red)) (color . ,(c 'bright-white))))))
 
-(define-class <waybar> (<bar>))
-(define waybar (make <waybar> #:name 'waybar))
-
-(define-method (component-config-files (c <waybar>) desktop)
-  ;; the layout is a curated JSON file; only the stylesheet is themed.
-  `(("waybar/config" ,(desktop-asset desktop "waybar/waybar"))
-    ("waybar/style.css"
-     ,(plain-file "waybar-style.css" (waybar-style (desktop-theme desktop))))))
+(define-component waybar <bar>
+  (config-files (c desktop)
+    ;; the layout is a curated JSON file; only the stylesheet is themed.
+    `(("waybar/config" ,(desktop-asset desktop "waybar/waybar"))
+      ("waybar/style.css"
+       ,(plain-file "waybar-style.css" (waybar-style (desktop-theme desktop)))))))

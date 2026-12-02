@@ -13,7 +13,6 @@
             keybind
             <niri> niri))
 
-
 ;;; keybind: build's one KDL bind node, ie (Mod+Return (spawn-sh "alacritty")).
 ;;; #:run CMD is sugar for the spawn-sh action; #:act gives any other action
 ;;; node directly (e.g. '(close-window) or '(set-column-width "-10%")).
@@ -23,7 +22,6 @@
     (if locked
         (list name '(@ (allow-when-locked true)) action)
         (list name action))))
-
 
 ;;; The binds that open something. What they open is whatever fills the role,
 ;;; so these keys can never disagree with the rest of the session.
@@ -200,18 +198,15 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
      (map (lambda (cmd) (list 'spawn-sh-at-startup cmd))
           (niri-startups desktop)))))
 
-
 ;;; the component
 
-(define-class <niri> (<compositor>))
-(define niri (make <niri> #:name 'niri))
+(define-component niri <compositor>
+  (launch (c) "niri --session")
+  (reload (c) "niri msg action load-config-file")
+  (config-files (c desktop)
+    `(("niri/config.kdl"
+       ,(plain-file "config.kdl"
+                    (string-append (niri-intro) "\n"
+                                   (kdl (niri-config desktop))))))))
 
-(define-method (component-launch (c <niri>)) "niri --session")
-(define-method (component-reload (c <niri>)) "niri msg action load-config-file")
 (define-method (component-quit   (c <niri>)) "niri msg action quit")
-
-(define-method (component-config-files (c <niri>) desktop)
-  `(("niri/config.kdl"
-     ,(plain-file "config.kdl"
-                  (string-append (niri-intro) "\n"
-                                 (kdl (niri-config desktop)))))))

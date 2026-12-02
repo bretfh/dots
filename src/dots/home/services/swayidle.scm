@@ -8,14 +8,11 @@
   #:use-module (dots desktop)
   #:export (<swayidle> swayidle))
 
-(define-class <swayidle> (<idle>)
-  (timeout #:init-keyword #:timeout #:init-value 600 #:getter swayidle-timeout))
-(define swayidle (make <swayidle> #:name 'swayidle))
-
-(define-method (component-launch (c <swayidle>)) "swayidle -w")
-
-(define-method (component-autostart (c <swayidle>) desktop)
-  (let ((lock (and=> (desktop-lock desktop) component-command)))
-    (and lock
-         (format #f "~a timeout ~a '~a -d' before-sleep '~a -d'"
-                 (component-launch c) (swayidle-timeout c) lock lock))))
+(define-component swayidle <idle>
+  #:slots ((timeout #:init-keyword #:timeout #:init-value 600 #:getter swayidle-timeout))
+  (launch (c) "swayidle -w")
+  (autostart (c desktop)
+    (let ((lock (and=> (desktop-lock desktop) component-command)))
+      (and lock
+           (format #f "~a timeout ~a '~a -d' before-sleep '~a -d'"
+                   (component-launch c) (swayidle-timeout c) lock lock)))))

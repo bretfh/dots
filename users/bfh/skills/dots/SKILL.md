@@ -44,6 +44,10 @@ Rules:
 
 The `dots` MCP server answers the same questions against the checkout as it is on disk, including uncommitted edits: `machines`, `desktop`, `component` (with the text of every file it generates), `question`. To check an edit, `build` it, then `diff` the returned generation against the active one, or run a command in it with `try`. None of them apply anything; he still runs `update-home` / `update-system`.
 
+## Components
+
+A component is one `define-component` form: `(define-component niri <compositor> (launch (c) "niri --session") (config-files (c desktop) ...))`. Each clause names a question from `(dots core)` without its `component-` prefix and takes the same arguments as the question. A wrong count, an unknown question or a question answered twice fails at expansion, so a method can no longer silently miss its generic. `#:name` sets the component name when it differs from the variable (`claude-code` is `claude`), and `#:slots` adds slots (`swayidle`'s timeout). A new question is a generic with a default in `core.scm` plus one entry in `%question-arity`; core checks the table against the generics when it loads.
+
 ## Themes
 
 A desktop's `theme` is the default and `themes` lists the others built beside it. Every theme's files are in the generation under `~/.local/share/dots/themes/NAME`, and the `~/.config` entries that differ between themes point through `~/.local/state/dots/theme`. `dots-theme NAME` repoints that link and runs the theme's `retint` (each primary's `component-retint`, which defaults to its reload). The choice is state: `update-home` keeps it unless the theme is no longer declared.

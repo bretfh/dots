@@ -9,13 +9,10 @@
   #:use-module (dots desktop)
   #:export (<swaybg> swaybg))
 
-(define-class <swaybg> (<wallpaper>))
-(define swaybg (make <swaybg> #:name 'swaybg))
-
-(define-method (component-launch (c <swaybg>)) "bash ~/.config/rice/wallpaper")
-
-(define-method (component-config-files (c <swaybg>) desktop)
-  `(("rice/wallpaper"
-     ,(desktop-asset desktop "rice/wallpaper"))
-    ("rice/backgrounds"
-     ,(desktop-asset desktop "rice/imgs/background" #:recursive? #t))))
+(define-component swaybg <wallpaper>
+  (launch (c) "bash ~/.config/rice/wallpaper")
+  (config-files (c desktop)
+    `(("rice/wallpaper"
+       ,(desktop-asset desktop "rice/wallpaper"))
+      ("rice/backgrounds"
+       ,(desktop-asset desktop "rice/imgs/background" #:recursive? #t)))))

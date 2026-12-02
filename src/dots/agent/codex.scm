@@ -8,10 +8,19 @@
   #:use-module (dots agent base)
   #:export (<codex> codex))
 
-(define-class <codex> (<agent>))
-(define codex (make <codex> #:name 'codex))
-
-(define-method (component-packages (c <codex>)) '())
+(define-component codex <agent>
+  (packages (c) '())
+  (etc-files (c desktop)
+    (let ((servers (desktop-mcp-servers desktop)))
+      (if (null? servers)
+          '()
+          `(("codex/config.toml"
+             ,(apply mixed-text-file "config.toml"
+                     (append (toml-text (append-map server-tables servers))
+                             '("\n"))))))))
+  (home-files (c desktop)
+    (append (skill-files ".agents/skills" desktop)
+            (instructions-files ".codex/AGENTS.md" desktop))))
 
 (define (server-tables s)
   (let ((table (string-append "mcp_servers." (mcp-server-name s))))
@@ -33,16 +42,3 @@
      (map (lambda (tool)
             `(,(string-append table ".tools." tool) (approval_mode . "approve")))
           (mcp-server-approved s)))))
-
-(define-method (component-etc-files (c <codex>) desktop)
-  (let ((servers (desktop-mcp-servers desktop)))
-    (if (null? servers)
-        '()
-        `(("codex/config.toml"
-           ,(apply mixed-text-file "config.toml"
-                   (append (toml-text (append-map server-tables servers))
-                           '("\n"))))))))
-
-(define-method (component-home-files (c <codex>) desktop)
-  (append (skill-files ".agents/skills" desktop)
-          (instructions-files ".codex/AGENTS.md" desktop)))

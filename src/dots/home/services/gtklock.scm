@@ -63,17 +63,13 @@ if [ -f \"$out\" ]; then exec gtklock -s \"$style\" -b \"$out\" \"$@\"; fi
 exec gtklock -s \"$style\" \"$@\"
 ")
 
-(define-class <gtklock> (<lock>))
-(define gtklock (make <gtklock> #:name 'gtklock))
-
-(define-method (component-pam (c <gtklock>)) '("gtklock"))
-
-;; What another component runs to lock the session -- the wrapper, not the
-;; binary, so the blurred-wallpaper background comes along.
-(define-method (component-command (c <gtklock>)) "sh ~/.config/gtklock/lock")
-
-(define-method (component-config-files (c <gtklock>) desktop)
-  `(("gtklock/config.ini" ,(plain-file "gtklock-config.ini" (gtklock-config)))
-    ("gtklock/style.css"  ,(plain-file "gtklock-style.css"
-                                       (gtklock-style (desktop-theme desktop))))
-    ("gtklock/lock"       ,(plain-file "gtklock-lock" gtklock-lock))))
+(define-component gtklock <lock>
+  (pam (c) '("gtklock"))
+  ;; What another component runs to lock the session -- the wrapper, not the
+  ;; binary, so the blurred-wallpaper background comes along.
+  (command (c) "sh ~/.config/gtklock/lock")
+  (config-files (c desktop)
+    `(("gtklock/config.ini" ,(plain-file "gtklock-config.ini" (gtklock-config)))
+      ("gtklock/style.css"  ,(plain-file "gtklock-style.css"
+                                         (gtklock-style (desktop-theme desktop))))
+      ("gtklock/lock"       ,(plain-file "gtklock-lock" gtklock-lock)))))

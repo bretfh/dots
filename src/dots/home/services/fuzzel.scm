@@ -41,14 +41,11 @@ that runs a program in a terminal, e.g. \"alacritty -e\"."
      (border (width . ,(shape-border shape))
              (radius . ,(shape-radius shape))))))
 
-(define-class <fuzzel> (<picker>))
-(define fuzzel (make <fuzzel> #:name 'fuzzel))
-
-(define-method (component-layers (c <fuzzel>))
-  '(("launcher" (radius . 0) (blur? . #t))))
-
-(define-method (component-config-files (c <fuzzel>) desktop)
-  `(("fuzzel/fuzzel.ini"
-     ,(plain-file "fuzzel.ini"
-                  (fuzzel-config (desktop-theme desktop)
-                                 #:terminal (desktop-terminal-exec desktop))))))
+(define-component fuzzel <picker>
+  (layers (c)
+    '(("launcher" (radius . 0) (blur? . #t))))
+  (config-files (c desktop)
+    `(("fuzzel/fuzzel.ini"
+       ,(plain-file "fuzzel.ini"
+                    (fuzzel-config (desktop-theme desktop)
+                                   #:terminal (desktop-terminal-exec desktop)))))))

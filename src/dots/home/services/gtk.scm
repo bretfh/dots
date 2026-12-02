@@ -81,25 +81,22 @@ GTK4 apps follow the palette within libadwaita's structure."
    (string-join extra "\n")
    "\n"))
 
-(define-class <gtk> (<toolkit>))
-(define gtk (make <gtk> #:name 'gtk))
-
-(define-method (component-retint (c <gtk>) desktop)
-  (let ((theme (desktop-theme desktop)))
-    (format #f "gsettings set org.gnome.desktop.interface gtk-theme '~a'; gsettings set org.gnome.desktop.interface color-scheme '~a'"
-            (theme-gtk theme)
-            (if (theme-dark? theme) "prefer-dark" "prefer-light"))))
-
-(define-method (component-config-files (c <gtk>) desktop)
-  (let* ((theme    (desktop-theme desktop))
-         (settings (gtk-settings theme #:extra (desktop-gtk-settings desktop))))
-    `(("gtk-3.0/settings.ini" ,(plain-file "gtk3-settings.ini" settings))
-      ("gtk-3.0/gtk.css"
-       ,(plain-file "gtk3.css"
-                    (gtk3-css theme #:extra (desktop-gtk-css desktop)
-                              #:imports (desktop-gtk-imports desktop))))
-      ("gtk-4.0/settings.ini" ,(plain-file "gtk4-settings.ini" settings))
-      ("gtk-4.0/gtk.css"
-       ,(plain-file "gtk4.css"
-                    (gtk4-css theme #:extra (desktop-gtk-css desktop)
-                              #:imports (desktop-gtk-imports desktop)))))))
+(define-component gtk <toolkit>
+  (retint (c desktop)
+    (let ((theme (desktop-theme desktop)))
+      (format #f "gsettings set org.gnome.desktop.interface gtk-theme '~a'; gsettings set org.gnome.desktop.interface color-scheme '~a'"
+              (theme-gtk theme)
+              (if (theme-dark? theme) "prefer-dark" "prefer-light"))))
+  (config-files (c desktop)
+    (let* ((theme    (desktop-theme desktop))
+           (settings (gtk-settings theme #:extra (desktop-gtk-settings desktop))))
+      `(("gtk-3.0/settings.ini" ,(plain-file "gtk3-settings.ini" settings))
+        ("gtk-3.0/gtk.css"
+         ,(plain-file "gtk3.css"
+                      (gtk3-css theme #:extra (desktop-gtk-css desktop)
+                                #:imports (desktop-gtk-imports desktop))))
+        ("gtk-4.0/settings.ini" ,(plain-file "gtk4-settings.ini" settings))
+        ("gtk-4.0/gtk.css"
+         ,(plain-file "gtk4.css"
+                      (gtk4-css theme #:extra (desktop-gtk-css desktop)
+                                #:imports (desktop-gtk-imports desktop))))))))

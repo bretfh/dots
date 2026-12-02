@@ -10,11 +10,8 @@
   #:use-module (dots desktop)
   #:export (<sway> sway))
 
-(define-class <sway> (<compositor>))
-(define sway (make <sway> #:name 'sway))
-
-(define-method (component-quit (c <sway>)) "swaymsg exit")
-
-(define-method (component-config-files (c <sway>) desktop)
-  `(("sway/config"
-     ,(desktop-asset desktop "sway/.config/sway"))))
+(define-component sway <compositor>
+  (quit (c) "swaymsg exit")
+  (config-files (c desktop)
+    `(("sway/config"
+       ,(desktop-asset desktop "sway/.config/sway")))))

@@ -8,8 +8,6 @@
   #:use-module (dots desktop)
   #:export (<vim> vim))
 
-(define-class <vim> (<editor>))
-(define vim (make <vim> #:name 'vim))
-
-(define-method (component-config-files (c <vim>) desktop)
-  `(("vim" ,(desktop-asset desktop "vim/.config/vim" #:recursive? #t))))
+(define-component vim <editor>
+  (config-files (c desktop)
+    `(("vim" ,(desktop-asset desktop "vim/.config/vim" #:recursive? #t)))))

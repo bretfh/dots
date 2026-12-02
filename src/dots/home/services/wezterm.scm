@@ -8,12 +8,9 @@
   #:use-module (dots desktop)
   #:export (<wezterm> wezterm))
 
-(define-class <wezterm> (<terminal>))
-(define wezterm (make <wezterm> #:name 'wezterm))
-
-;; wezterm takes the command after `start --', where alacritty takes `-e'.
-(define-method (component-exec-flag (c <wezterm>)) "start --")
-
-(define-method (component-config-files (c <wezterm>) desktop)
-  `(("wezterm/wezterm.lua"
-     ,(desktop-asset desktop "wezterm/.config/wezterm/wezterm.lua"))))
+(define-component wezterm <terminal>
+  ;; wezterm takes the command after `start --', where alacritty takes `-e'.
+  (exec-flag (c) "start --")
+  (config-files (c desktop)
+    `(("wezterm/wezterm.lua"
+       ,(desktop-asset desktop "wezterm/.config/wezterm/wezterm.lua")))))

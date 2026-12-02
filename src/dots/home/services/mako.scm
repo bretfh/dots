@@ -27,16 +27,12 @@
          (anchor . top-right))
      ("urgency=high" (default-timeout . 0)))))
 
-(define-class <mako> (<notifier>))
-(define mako (make <mako> #:name 'mako))
-
-(define-method (component-reload (c <mako>)) "makoctl reload")
-
-;; The surface is fully transparent; the compositor's blur on this namespace
-;; is the whole chrome.
-(define-method (component-layers (c <mako>))
-  '(("notifications" (radius . 0) (blur? . #t))))
-
-(define-method (component-config-files (c <mako>) desktop)
-  `(("mako/config"
-     ,(plain-file "mako-config" (mako-config (desktop-theme desktop))))))
+(define-component mako <notifier>
+  (reload (c) "makoctl reload")
+  ;; The surface is fully transparent; the compositor's blur on this namespace
+  ;; is the whole chrome.
+  (layers (c)
+    '(("notifications" (radius . 0) (blur? . #t))))
+  (config-files (c desktop)
+    `(("mako/config"
+       ,(plain-file "mako-config" (mako-config (desktop-theme desktop)))))))

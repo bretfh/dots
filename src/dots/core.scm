@@ -29,7 +29,8 @@
   #:use-module (oop goops)
   #:use-module (srfi srfi-1)
   #:use-module (dots theme base)
-  #:export (<component> <compositor> <bar> <picker> <terminal> <editor>
+  #:export (define-component
+            <component> <compositor> <bar> <picker> <terminal> <editor>
             <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>
             component-name
             component-launch
@@ -209,3 +210,66 @@ asked, so a fallback editor never becomes $EDITOR."
 ;;; A toolkit is not a program: it skins other applications and nothing else.
 (define-method (component-packages (c <toolkit>)) '())
 (define-method (component-launch   (c <toolkit>)) #f)
+
+
+(eval-when (expand load eval)
+  (define %question-arity
+    '((launch . 1) (command . 1) (exec-flag . 1) (autostart . 2) (reload . 1)
+      (retint . 2) (packages . 1) (config-files . 2) (home-files . 2)
+      (etc-files . 2) (services . 2) (xdg-name . 1) (gtk-css . 1)
+      (gtk-import . 1) (gtk-settings . 1) (pam . 1) (layers . 1) (quit . 1)
+      (environment . 1) (session . 2))))
+
+(define (question-generic q)
+  (module-ref (current-module) (symbol-append 'component- q)))
+
+(for-each
+ (lambda (entry)
+   (let* ((g (question-generic (car entry)))
+          (default (find (lambda (m) (eq? (car (method-specializers m)) <component>))
+                         (generic-function-methods g)))
+          (arity (length (method-specializers default))))
+     (unless (= arity (cdr entry))
+       (error "question arity drifted" (car entry) arity (cdr entry)))))
+ %question-arity)
+
+(define-syntax define-component
+  (lambda (x)
+    (define (question-id q)
+      (datum->syntax #'here (symbol-append 'component- q)))
+    (define (method class clause)
+      (syntax-case clause ()
+        ((q (self arg ...) body ...)
+         (let* ((name (syntax->datum #'q))
+                (arity (assq-ref %question-arity name))
+                (given (+ 1 (length #'(arg ...)))))
+           (unless arity
+             (syntax-violation 'define-component "no such question" clause #'q))
+           (unless (= arity given)
+             (syntax-violation 'define-component
+                               (format #f "~a takes ~a arguments, given ~a"
+                                       name arity given)
+                               clause))
+           #`(define-method (#,(question-id name) (self #,class) arg ...) body ...)))
+        (_ (syntax-violation 'define-component "a clause is (question (self ...) body ...)" clause))))
+    (define (check-duplicates clauses)
+      (let loop ((seen '()) (cs clauses))
+        (unless (null? cs)
+          (let ((q (syntax-case (car cs) () ((q . _) (syntax->datum #'q)))))
+            (when (memq q seen)
+              (syntax-violation 'define-component "question answered twice" (car cs)))
+            (loop (cons q seen) (cdr cs))))))
+    (syntax-case x ()
+      ((_ var role rest ...)
+       (let loop ((rest #'(rest ...)) (name #f) (slots #'()))
+         (syntax-case rest ()
+           ((#:name n more ...) (loop #'(more ...) #'n slots))
+           ((#:slots (s ...) more ...) (loop #'(more ...) name #'(s ...)))
+           ((clause ...)
+            (let ((class (datum->syntax #'var (symbol-append '< (syntax->datum #'var) '>)))
+                  (clauses #'(clause ...)))
+              (check-duplicates clauses)
+              #`(begin
+                  (define-class #,class (role) #,@slots)
+                  (define var (make #,class #:name #,(or name #''var)))
+                  #,@(map (lambda (c) (method class c)) clauses))))))))))

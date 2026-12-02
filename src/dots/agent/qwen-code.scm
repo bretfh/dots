@@ -7,10 +7,18 @@
   #:use-module ((dots packages qwen-code) #:prefix pkg:)
   #:export (<qwen-code> qwen-code))
 
-(define-class <qwen-code> (<agent>))
-(define qwen-code (make <qwen-code> #:name 'qwen))
-
-(define-method (component-packages (c <qwen-code>)) (list pkg:qwen-code))
+(define-component qwen-code <agent> #:name 'qwen
+  (packages (c) (list pkg:qwen-code))
+  (config-files (c desktop)
+    (let ((servers (desktop-mcp-servers desktop)))
+      (if (null? servers)
+          '()
+          `(("qwen-code/settings.json"
+             ,(json-file "settings.json"
+                         (json-text `((mcpServers . ,(map server-entry servers))))))))))
+  (home-files (c desktop)
+    (append (skill-files ".qwen/skills" desktop)
+            (instructions-files ".qwen/QWEN.md" desktop))))
 
 (define (server-entry s)
   (cons (mcp-server-name s)
@@ -24,15 +32,3 @@
                 (if (mcp-server-tool-timeout s)
                     `((timeout . ,(* 1000 (mcp-server-tool-timeout s))))
                     '()))))
-
-(define-method (component-config-files (c <qwen-code>) desktop)
-  (let ((servers (desktop-mcp-servers desktop)))
-    (if (null? servers)
-        '()
-        `(("qwen-code/settings.json"
-           ,(json-file "settings.json"
-                       (json-text `((mcpServers . ,(map server-entry servers))))))))))
-
-(define-method (component-home-files (c <qwen-code>) desktop)
-  (append (skill-files ".qwen/skills" desktop)
-          (instructions-files ".qwen/QWEN.md" desktop)))
