@@ -36,6 +36,9 @@
   #:use-module (dots agent qwen-code)
   #:use-module (dots agent servers)
   #:use-module (dots core)
+  #:use-module (dots deferred)
+  #:use-module (dots introspect)
+  #:use-module (dots agent base)
   #:use-module (dots desktop)
   #:use-module (dots home services alacritty)
   #:use-module (dots home services bash)
@@ -205,10 +208,21 @@
 (define bfh (make <bfh> #:name "bfh"))
 (define-method (user-comment (u <bfh>) m) "some guy")
 (define-method (user-groups (u <bfh>) m) '("wheel"))
+(define dots-skill
+  (skill
+   (name "dots")
+   (directory
+    (file-union "dots-skill"
+                `(("SKILL.md" ,(local-file "bfh/skills/dots/SKILL.md"))
+                  ("reference.md" ,(deferred-text-file
+                                    "reference.md"
+                                    (lambda () (reference-markdown machines)))))))))
+
 (define (bfh-desktop d u m . servers)
   (let ((home (user-home-directory u m)))
     (desktop
      (inherit d)
+     (skills (cons dots-skill (desktop-skills d)))
      (mcp-servers
       (append (desktop-mcp-servers d)
               (list (dots-server home %root '(users bfh)

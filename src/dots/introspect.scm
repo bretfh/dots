@@ -3,6 +3,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 match)
   #:use-module (ice-9 textual-ports)
+  #:use-module (ice-9 format)
   #:use-module (guix gexp)
   #:use-module (guix store)
   #:use-module (guix monads)
@@ -15,7 +16,7 @@
   #:use-module (dots theme base)
   #:use-module (dots agent base)
   #:export (machines-report desktop-report component-report generic-report
-            question-generics))
+            question-generics reference-markdown))
 
 (define (name-of class) (symbol->string (class-name class)))
 
@@ -180,3 +181,87 @@
                           `((on . ,(specializer-names m))
                             (doc . ,(method-doc m))))
                         (generic-function-methods g)))))))
+
+(define (chain-text x)
+  (string-join (vector->list (lineage x)) " < "))
+
+(define (desktops-of machines)
+  (append-map (lambda (m)
+                (filter-map (lambda (u)
+                              (let ((d (user-desktop u m)))
+                                (and d (list m u d))))
+                            (machine-users m)))
+              machines))
+
+(define (names components)
+  (string-join (map (lambda (c) (string-append "`" (component-label c) "`")) components)
+               ", "))
+
+(define (default-doc g)
+  (let ((base (find (lambda (m)
+                      (let ((s (method-specializers m)))
+                        (and (pair? s) (eq? (car s) <component>))))
+                    (generic-function-methods g))))
+    (and base (procedure-documentation (method-procedure base)))))
+
+(define (one-line text)
+  (string-join (string-tokenize text (char-set-complement (char-set #\newline))) " "))
+
+(define (answerers g)
+  (filter-map (lambda (m)
+                (let ((s (method-specializers m)))
+                  (and (pair? s) (not (eq? (car s) <component>))
+                       (string-append "`" (name-of (car s)) "`"))))
+              (generic-function-methods g)))
+
+(define (reference-markdown machines)
+  (let* ((desktops (desktops-of machines))
+         (components (delete-duplicates
+                      (append-map (match-lambda ((m u d) (desktop-all d))) desktops)
+                      (lambda (a b) (eq? (class-of a) (class-of b))))))
+    (with-output-to-string
+      (lambda ()
+        (format #t "# dots reference~%~%")
+        (format #t "Rendered from the GOOPS objects at home build time. The dots MCP server answers the same questions against the checkout as it is now.~%~%")
+        (format #t "## Machines~%~%")
+        (for-each (lambda (m)
+                    (format #t "- **~a**: ~a; users: ~a~@[; deployed to ~a~]~%"
+                            (machine-host-name m) (chain-text m)
+                            (string-join (map user-name (machine-users m)) ", ")
+                            (machine-address m)))
+                  machines)
+        (format #t "~%## Desktops~%")
+        (for-each
+         (match-lambda
+           ((m u d)
+            (format #t "~%### ~a on ~a~%~%" (user-name u) (machine-host-name m))
+            (format #t "| role | primary | fallbacks |~%|---|---|---|~%")
+            (for-each (match-lambda
+                        ((role . (primary . rest))
+                         (format #t "| ~a | `~a` | ~a |~%" role (component-label primary) (names rest)))
+                        (_ #f))
+                      (desktop-named-roles d))
+            (format #t "~%theme `~a`; MCP servers: ~a; skills: ~a~%"
+                    (theme-name (desktop-theme d))
+                    (string-join (map mcp-server-name (desktop-mcp-servers d)) ", ")
+                    (string-join (map skill-name (desktop-skills d)) ", "))))
+         desktops)
+        (format #t "~%## Questions~%~%")
+        (format #t "Generics in `(dots core)`. A component answers one with `define-method` on its class, same arity as the default.~%~%")
+        (for-each (match-lambda
+                    ((sym . g)
+                     (let ((doc (default-doc g))
+                           (by (answerers g)))
+                       (format #t "- `~a`: ~a~%" sym
+                               (string-join
+                                (append (if doc (list (one-line doc)) '())
+                                        (if (null? by) '()
+                                            (list (string-append "Answered by " (string-join by ", ") "."))))
+                                " ")))))
+                  (question-generics))
+        (format #t "~%## Components~%~%")
+        (for-each (lambda (c)
+                    (format #t "- `~a` (~a): ~a~%"
+                            (component-label c) (chain-text c)
+                            (string-join (map (lambda (a) (assq-ref a 'question)) (answers-for c)) ", ")))
+                  components)))))
