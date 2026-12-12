@@ -12,7 +12,7 @@
 (define-public chatgpt
   (package
     (name "chatgpt")
-    (version "26.1007.71326")
+    (version "26.1209.22210")
     (source
      (origin
        (method url-fetch)
@@ -20,7 +20,7 @@
              "https://persistent.oaistatic.com/codex-app-prod/linux/deb/"
              "pool/main/c/chatgpt/chatgpt_" version "_amd64.deb"))
        (sha256
-        (base32 "0mpmf5s3dffm8qcvbcpxrpnkqlqbdqn9f16dsj85lbvi654nn00f"))))
+        (base32 "1fl7q8qkc58hcwaswzbawvibqd7qxk1ppi6qqxy3wkyclhf3zvc0"))))
     (supported-systems '("x86_64-linux"))
     (build-system chromium-binary-build-system)
     (arguments
