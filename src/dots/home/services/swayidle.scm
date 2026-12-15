@@ -11,6 +11,12 @@
 (define-component swayidle <idle>
   #:slots ((timeout #:init-keyword #:timeout #:init-value 600 #:getter swayidle-timeout))
   (launch (c) "swayidle -w")
+  (trait (c trait desktop)
+    (let ((start (component-autostart c desktop))
+          (flag "\"${XDG_RUNTIME_DIR:-/tmp}/dots-swayidle-held\""))
+      (and (eq? trait 'awake) start
+           (list (string-append "pkill -x swayidle && touch " flag)
+                 (string-append "[ -e " flag " ] && rm " flag " && setsid -f " start)))))
   (autostart (c desktop)
     (let ((lock (and=> (desktop-lock desktop) component-command)))
       (and lock

@@ -12,6 +12,7 @@
   #:use-module (dots crash)
   #:use-module (dots user)
   #:use-module (dots desktop)
+  #:use-module (dots profile)
   #:use-module (gnu services)
   #:use-module (gnu services base)
   #:use-module (gnu services desktop)
@@ -175,10 +176,20 @@
                (machine-users m))
    (lambda (a b) (string=? (car a) (car b)))))
 
+(define (%desktop-udev-rules m)
+  (delete-duplicates
+   (append-map (lambda (u)
+                 (let ((d (user-desktop u m)))
+                   (if d (profile-udev-rules d) '())))
+               (machine-users m))))
+
 (define-method (machine-services (m <workstation>))
   (cons* (simple-service 'desktop-pam pam-root-service-type
                          (map unix-pam-service (%desktop-pam m)))
          (simple-service 'desktop-etc etc-service-type (%desktop-etc-files m))
+         (udev-rules-service 'desktop-profiles
+                             (udev-rule "70-dots-remaps.rules"
+                                        (string-concatenate (%desktop-udev-rules m))))
          (append
           (crash-capture-services)
           (with-nonguix-substitutes

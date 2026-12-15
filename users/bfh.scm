@@ -77,6 +77,7 @@
   #:use-module (dots theme switch)
   #:use-module (dots crash)
   #:use-module (dots agent models)
+  #:use-module (dots profile)
   #:use-module (dots agent tools)
   #:use-module ((dots theme harbor) #:select ((harbor . harbor-theme)))
   #:use-module (dots user)
@@ -196,6 +197,21 @@
    (keyboard    %keyboard)
    (assets      %assets)))
 
+(define mouse-numpad
+  (remap
+   (name 'mouse-numpad)
+   (vendor "04d9")
+   (product "fc5e")
+   (device "/dev/input/by-id/usb-04d9_USB_Gaming_Mouse-if01-event-kbd")
+   (keys '((1 . kp1) (2 . kp2) (3 . kp3) (4 . kp4) (5 . kp5) (6 . kp6)
+           (7 . kp7) (8 . kp8) (9 . kp9) (0 . kp0) (- . kp-) (= . kp+)))))
+
+(define gaming
+  (profile
+   (name 'gaming)
+   (traits '(quiet awake))
+   (remaps (list mouse-numpad))))
+
 (define framework-desktop
   (desktop
    (inherit default-desktop)
@@ -207,7 +223,8 @@
                   (name "qwen-local")
                   (file "/home/bfh/models/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf")
                   (description "Local Qwen3.6-35B-A3B via llama-server"))))
-   (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))))
+   (idlers (list (make <swayidle> #:name 'swayidle #:timeout 28800)))
+   (profiles (list gaming))))
 
 
 (define-class <bfh> (<user>))
@@ -351,6 +368,7 @@
    (theme-switch-services d home)
    (agent-tool-services d)
    (model-services d)
+   (profile-services d home)
    %session-services))
 
 
@@ -481,22 +499,6 @@
          (udev-rules-service 'redragon-hidraw
                              (udev-rule "60-redragon-hidraw.rules"
                                         "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"04d9\", ATTRS{idProduct}==\"fc5e\", TAG+=\"uaccess\"\n"))
-         (udev-hardware-service 'mouse-numpad
-                                (udev-hardware "70-mouse-numpad.hwdb" "\
-evdev:input:b0003v04D9pFC5E*
- KEYBOARD_KEY_7001e=kp1
- KEYBOARD_KEY_7001f=kp2
- KEYBOARD_KEY_70020=kp3
- KEYBOARD_KEY_70021=kp4
- KEYBOARD_KEY_70022=kp5
- KEYBOARD_KEY_70023=kp6
- KEYBOARD_KEY_70024=kp7
- KEYBOARD_KEY_70025=kp8
- KEYBOARD_KEY_70026=kp9
- KEYBOARD_KEY_70027=kp0
- KEYBOARD_KEY_7002d=kpminus
- KEYBOARD_KEY_7002e=kpplus
-"))
          (simple-service 'static-resolv-conf etc-service-type
                          (list (list "resolv.conf"
                                      (plain-file "resolv.conf"

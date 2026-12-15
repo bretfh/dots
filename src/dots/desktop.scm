@@ -6,7 +6,7 @@
   #:use-module (ice-9 format)
   #:use-module (dots core)
   #:use-module (dots input)
-  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-named-roles desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-themes desktop-models desktop-agent-command desktop-ask-command desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
+  #:export (desktop desktop? desktop-agent desktop-agents desktop-mcp-servers desktop-skills desktop-instructions desktop-home-files desktop-etc-files desktop-all desktop-asset desktop-assets desktop-autostarts desktop-pam desktop-bar desktop-bars desktop-compositor desktop-compositors desktop-config-files desktop-editor desktop-editors desktop-environment desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-idler desktop-idlers desktop-keyboard desktop-layers desktop-lock desktop-locks desktop-login-script desktop-notifier desktop-notifiers desktop-packages desktop-picker desktop-pickers desktop-primaries desktop-reload-command desktop-named-roles desktop-roles desktop-services desktop-sessions desktop-terminal desktop-terminal-exec desktop-terminals desktop-theme desktop-themes desktop-models desktop-profiles desktop-profile-autostarts desktop-agent-command desktop-ask-command desktop-toolkit desktop-toolkits desktop-wallpaper desktop-wallpapers desktop-xdg-name))
 
 ;;; <desktop>: which programs fill each role, and the theme they share.
 
@@ -28,6 +28,7 @@
   (instructions desktop-instructions (default #f))
   (themes      desktop-themes      (default '()))
   (models      desktop-models      (default '()))
+  (profiles    desktop-profiles    (default '()))
   (theme       desktop-theme)
   (keyboard    desktop-keyboard    (default %default-keyboard))
   (assets      desktop-assets      (default #f)))
@@ -119,9 +120,13 @@ fallback keeps its config and switching to it is a one-line change."
 being declared."
   (append-map (lambda (c) (component-services c d)) (desktop-primaries d)))
 
+(define (desktop-profile-autostarts d)
+  (if (null? (desktop-profiles d)) '() (list "dots-profile --login")))
+
 (define (desktop-autostarts d)
   "The commands the compositor spawns at session start, in role order."
-  (filter-map (lambda (c) (component-autostart c d)) (desktop-primaries d)))
+  (append (filter-map (lambda (c) (component-autostart c d)) (desktop-primaries d))
+          (desktop-profile-autostarts d)))
 
 (define (desktop-gtk-css d)
   "Extra GTK3 rules contributed by D's components."

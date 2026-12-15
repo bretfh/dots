@@ -25,10 +25,14 @@
          (padding . 8)
          (default-timeout . 6000)
          (anchor . top-right))
-     ("urgency=high" (default-timeout . 0)))))
+     ("urgency=high" (default-timeout . 0))
+     ("mode=do-not-disturb" (invisible . 1)))))
 
 (define-component mako <notifier>
   (reload (c) "makoctl reload")
+  (trait (c trait desktop)
+    (and (eq? trait 'quiet)
+         (list "makoctl mode -a do-not-disturb" "makoctl mode -r do-not-disturb")))
   ;; The surface is fully transparent; the compositor's blur on this namespace
   ;; is the whole chrome.
   (layers (c)

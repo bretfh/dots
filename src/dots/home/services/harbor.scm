@@ -54,7 +54,8 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
                                 ((is-a? c <mako>)
                                  "mako -c \"${XDG_CONFIG_HOME:-$HOME/.config}/harbor/mako\"")
                                 (else (component-autostart c desktop))))
-                        (desktop-primaries desktop)))))
+                        (desktop-primaries desktop))
+            (desktop-profile-autostarts desktop))))
 
 (define (harbor-mako desktop)
   (let ((theme (desktop-theme desktop)))

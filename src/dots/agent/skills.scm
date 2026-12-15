@@ -29,5 +29,5 @@
     "A change is an edit in " root ", checked with the dots `build` and `diff` tools. "
     "The user applies it.\n\n"
     "`dots-crash` lists programs that crashed here; `dots-crash ID` opens one with the "
-    "diagnose-crash skill. `dots-theme` lists and switches themes. `dots-agents` reports "
+    "diagnose-crash skill. `dots-theme` lists and switches themes; `dots-profile` lists and switches profiles (gaming and the like). `dots-agents` reports "
     "each agent's sessions and tokens.\n")))
