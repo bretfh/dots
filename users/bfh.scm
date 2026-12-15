@@ -78,6 +78,8 @@
   #:use-module (dots crash)
   #:use-module (dots agent models)
   #:use-module (dots profile)
+  #:use-module (dots games wow)
+  #:use-module (dots packages wow-addons)
   #:use-module (dots agent tools)
   #:use-module ((dots theme harbor) #:select ((harbor . harbor-theme)))
   #:use-module (dots user)
@@ -434,7 +436,10 @@
                            (config
                             '((exec . "google-chrome %U")
                               (mimetype . "text/html;x-scheme-handler/http;x-scheme-handler/https;"))))))))
-         (next-method)))
+         (append (wow-addon-services
+                  (wow-install (root (battlenet-wow-root (user-home-directory u m))))
+                  (list wow-questie wow-questie-db-forever wow-questie-trace wow-rxp-guides))
+                 (next-method))))
 
 (define-method (user-packages (u <bfh>) (m <framework>))
   (append
