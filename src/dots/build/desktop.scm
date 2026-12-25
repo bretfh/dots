@@ -7,7 +7,6 @@
   #:use-module (dots desktop)
   #:use-module (dots desktop theme switch)
   #:use-module (dots component agent usage)
-  #:use-module (dots component agent models)
   #:use-module (dots desktop profile base)
   #:export (desktop-home-services))
 
@@ -18,11 +17,13 @@
        (list (service home-dbus-service-type) (service home-pipewire-service-type))
        '())
    (list (service home-xdg-configuration-files-service-type
-                  (append (switchable-config-files d home) extra-config))
+                  (append (if (desktop? d)
+                              (switchable-config-files d home)
+                              (desktop-config-files d))
+                          extra-config))
          (simple-service 'desktop-home-files home-files-service-type
                          (desktop-home-files d)))
    (desktop-services d)
-   (theme-switch-services d home)
+   (if (desktop? d) (theme-switch-services d home) '())
    (agent-tool-services d)
-   (model-services (desktop-models d))
-   (profile-services d)))
+   (if (desktop? d) (profile-services d) '())))

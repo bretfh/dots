@@ -43,6 +43,12 @@
   (and (home-environment? (select-home (inventory left)))
        (eq? left (pick-user (select-machine (inventory left)) #f))))
 (test-error "explicit login never falls back" #t (select-home (inventory left) #:user "other"))
+(test-assert "headless composition is not a desktop"
+  (not (desktop? (user-components left (select-machine pair)))))
+(define-component editor-tools <editor>
+  (servers (c) (list (server "editor-tools"))))
+(test-equal "component resources also work outside the application list"
+  1 (length (desktop-mcp-servers (desktop (inherit default-desktop) (editor editor-tools)))))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "agents")
 (exit (zero? failures))

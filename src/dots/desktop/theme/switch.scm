@@ -14,7 +14,7 @@
 (define (variants d)
   (delete-duplicates
    (cons (cons (desktop-theme d) d)
-         (map (lambda (t) (cons t (desktop (inherit d) (theme t))))
+         (map (lambda (t) (cons t (desktop-with-theme d t)))
               (desktop-themes d)))
    (lambda (a b) (eq? (theme-name (car a)) (theme-name (car b))))))
 

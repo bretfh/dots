@@ -10,7 +10,7 @@
   #:use-module (dots component agent models)
   #:use-module (dots component)
   #:use-module (dots site input)
-  #:export (desktop desktop? define-desktop desktop-role-specs desktop-source
+  #:export (desktop desktop? desktop-with-theme home-components compose-home define-desktop desktop-role-specs desktop-source
             desktop-named-roles desktop-roles desktop-all desktop-primaries desktop-active
             desktop-session desktop-provider desktop-providers desktop-external desktop-session-roles
             desktop-alternatives desktop-for-session desktop-editor-launch
@@ -25,7 +25,8 @@
             desktop-profiles desktop-profile-autostarts desktop-agent-command
             desktop-ask-command desktop-xdg-name))
 
-;;; Keep the original slot order for compiled Guile accessors. Each row gives
+;;; A Home may supply applications, models and agents without a session.
+;; Each role gives
 ;;; the short spelling, Guix field, the class allowed in it and the explanation shown to users.
 (define-syntax define-roles
   (lambda (stx)
@@ -48,7 +49,7 @@
              (define (one d) (desktop-provider d 'key)) ...
              (define (named d) (list (cons 'plural (many d)) ...))))))))
 
-(define-roles <desktop> %desktop make-desktop desktop? %role-fields desktop-role-specs role-entries
+(define-roles <desktop> %composition make-desktop composition? %role-fields desktop-role-specs role-entries
   ((compositor compositors <session> "Starts a compositor or a complete desktop environment.")
    (bar        bars        <bar>        "Shows the desktop panel and its controls.")
    (picker     pickers     <picker>     "Finds and launches applications.")
@@ -66,14 +67,44 @@
   (themes      desktop-themes      (default '()))
   (models      desktop-models      (default '()))
   (profiles    desktop-profiles    (default '()))
-  (theme       desktop-theme)
+  (theme       desktop-theme (default #f))
   (keyboard    desktop-keyboard    (default %default-keyboard))
   (assets      desktop-assets      (default #f))
   (sources desktop-sources (default '()))
   (applications desktop-applications (default '()))
   (session-roles desktop-session-roles (default '()))
   (server-inputs declared-servers (default '()))
-  (skill-inputs declared-skills (default '())))
+  (skill-inputs declared-skills (default '()))
+  (graphical? graphical? (default #f)))
+
+(define (desktop? value)
+  (and (composition? value) (graphical? value)))
+
+(define (home-components apps agents models servers skills sources)
+  "Independent contributions, with no session, theme or login services."
+  (check-roles
+   (%composition (applications apps) (agents agents) (models models)
+                 (server-inputs servers) (skill-inputs skills) (sources sources))))
+
+(define (desktop-with-theme d t)
+  "Render a variant while preserving the source of the site selection."
+  (%composition (inherit d) (theme t)))
+
+(define (compose-home base extra assets)
+  "Combine a user's independent components with the optional desktop."
+  (cond
+   ((not extra) base)
+   ((not base) (%composition (inherit extra) (assets assets)))
+   (else
+    (check-roles
+     (%composition
+      (inherit base)
+      (applications (append (desktop-applications base) (desktop-applications extra)))
+      (agents (append (desktop-agents base) (desktop-agents extra)))
+      (models (append (desktop-models base) (desktop-models extra)))
+      (server-inputs (append (declared-servers base) (declared-servers extra)))
+      (skill-inputs (append (declared-skills base) (declared-skills extra)))
+      (sources (append (desktop-sources base) (desktop-sources extra))))))))
 
 (define (desktop-source d field)
   "The most recent declaration of FIELD, retained through inheritance."
@@ -84,7 +115,7 @@
   ;; overrides are always validated, including unknown sessions.
   (if (and (assq 'compositors fields) (not (assq 'session-roles fields)))
       (let ((names (map component-name (desktop-compositors d))))
-        (%desktop (inherit d)
+        (%composition (inherit d)
                   (session-roles (filter (lambda (entry) (memq (car entry) names))
                                          (desktop-session-roles d)))))
       d))
@@ -143,13 +174,13 @@
   ;; Keep the effective values in the public record slots. Guile can inline
   ;; accessors in compiled clients. Inheritance always starts from the site's
   ;; inputs so replacing applications cannot retain or duplicate contributions.
-  (let* ((apps (desktop-applications d))
-         (servers (append (declared-servers d) (append-map component-servers apps)))
-         (resources (append (declared-skills d) (append-map component-skills apps))))
+  (let* ((owners (desktop-all d))
+         (servers (append (declared-servers d) (append-map component-servers owners)))
+         (resources (append (declared-skills d) (append-map component-skills owners))))
     (validate-resources 'server servers mcp-server-name)
     (validate-resources 'skill resources skill-name)
     (validate-models (desktop-models d))
-    (%desktop (inherit d) (mcp-servers servers) (skills resources))))
+    (%composition (inherit d) (mcp-servers servers) (skills resources))))
 
 ;; The Guix spelling (editors (list emacs vim)) remains available for
 ;; computed lists. The short spelling (editor emacs vim) expands to it.
@@ -191,10 +222,10 @@
             #`(let ((base #,parent))
                 (check-roles
                  (inherit-roles
-                  (%desktop (inherit base)
+                  (%composition (inherit base)
                             (sources (append 'sources* (desktop-sources base))) entry ...)
                   'sources*)))
-            #'(check-roles (%desktop (sources 'sources*) entry ...)))))
+            #'(check-roles (%composition (graphical? #t) (sources 'sources*) entry ...)))))
     (syntax-case stx ()
       ((_ #:name name (tag base) rest ...)
        (eq? 'inherit (syntax->datum #'tag))
@@ -228,7 +259,8 @@ list, so the notifier and the bar come up before the wallpaper."
 
 (define (desktop-all d)
   "Every component D declares, including explicit alternatives."
-  (append (concatenate (desktop-roles d)) (desktop-applications d)))
+  (append (concatenate (desktop-roles d)) (desktop-applications d)
+          (model-components (desktop-models d))))
 
 (define (desktop-session d)
   "The primary session, or #f on a desktop without a session."
@@ -265,7 +297,8 @@ list, so the notifier and the bar come up before the wallpaper."
 (define (desktop-primaries d)
   "Active components, counting a multi-role provider only once."
   (delete-duplicates (append (filter-map cdr (desktop-providers d))
-                             (desktop-applications d)) eq?))
+                             (desktop-applications d)
+                             (model-components (desktop-models d))) eq?))
 
 (define (desktop-active d)
   "Components selected in at least one session. Shared Home services exist once."
@@ -287,7 +320,7 @@ list, so the notifier and the bar come up before the wallpaper."
     (error "undeclared session" session))
   (if (eq? session (desktop-compositor d))
       d
-      (%desktop (inherit d)
+      (%composition (inherit d)
                 (compositors (cons session (delq session (desktop-compositors d)))))))
 
 (define-generic session-start)
@@ -336,8 +369,7 @@ list, so the notifier and the bar come up before the wallpaper."
 (define (desktop-packages d)
   "Package specifications for every component D declares."
   (delete-duplicates
-   (append (append-map (lambda (c) (resolve component-packages c)) (desktop-all d))
-           (if (pair? (desktop-models d)) '("llama-cpp") '()))))
+   (append-map (lambda (c) (resolve component-packages c)) (desktop-all d))))
 
 (define (desktop-config-files d)
   "home-xdg-configuration-files entries for every component D declares, so an

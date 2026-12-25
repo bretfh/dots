@@ -1,5 +1,8 @@
 (define-module (dots component agent models)
   #:use-module (guix records)
+  #:use-module (dots component)
+  #:use-module (oop goops)
+  #:use-module (dots build resolution)
   #:use-module (guix gexp)
   #:use-module (gnu packages)
   #:use-module (gnu services)
@@ -9,7 +12,7 @@
   #:use-module (srfi srfi-1)
   #:export (model model? model-name model-file model-port model-context
             model-gpu-layers model-description model-base-url
-            validate-models model-services))
+            validate-models model-components))
 
 (define-record-type* <model> model make-model
   model?
@@ -49,8 +52,16 @@
                  (= (length ports) (length (delete-duplicates ports))))
       (error "model ports must be distinct and in 1..65535" ports))))
 
-(define (model-services models)
-  (if (null? models)
-      '()
-      (list (simple-service 'dots-models home-shepherd-service-type
-                            (map model-shepherd-service models)))))
+(define-component local-models <application>
+  #:slots ((models #:init-keyword #:models #:init-value '() #:getter instances))
+  (description (c) "Local models started on demand by Shepherd.")
+  (launch (c) #f)
+  (packages (c) '("llama-cpp"))
+  (services (c context)
+    (list (simple-service 'dots-models home-shepherd-service-type
+                          (map model-shepherd-service (instances c))))))
+
+(define (runtime models) (list (make <local-models> #:models models)))
+
+(define (model-components models)
+  (if (null? models) '() (resolve runtime models)))

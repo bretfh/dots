@@ -64,6 +64,8 @@
                <bar> <picker> <idle> <wallpaper> <toolkit> <lock>
                component-name component-description component-launch component-command component-packages
                component-inputs component-config-files component-services component-uses component-session
+               component-home-files component-etc-files component-install-services
+               component-servers component-skills component-environment component-autostart
                desktop-source desktop-primaries desktop-session desktop-provider desktop-providers
                desktop-for-session component-provides session-start open-editor terminal-exec))
 

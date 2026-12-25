@@ -98,17 +98,15 @@
 (define (with-assets d root)
   (and d (desktop (inherit d) (assets (or root (desktop-assets d))))))
 
-(define (user-additions applications agents models servers skills)
+(define (user-additions applications agents models servers skills sources)
   (unless (every list? (list applications agents models servers skills))
     (error "expected lists of user components"))
   (and (any pair? (list applications agents models servers skills))
-       (desktop #:name user (theme #f)
-         (applications applications) (agents agents) (models models)
-         (mcp-servers servers) (skills skills))))
+       (home-components applications agents models servers skills sources)))
 
 (define* (user #:key (class <user>) name dots desktop (programs #f) (config-files '())
                (applications '()) (agents '()) (models '()) (mcp-servers '()) (skills '())
-               (packages '()) (services '()) #:rest args)
+               (packages '()) (services '()) (sources '()) #:rest args)
   "Declare NAME. PROGRAMS pins imported directories. With a desktop and no
 explicit list, discover the same registered inputs as a files-only user."
   (check-keywords args)
@@ -128,7 +126,7 @@ explicit list, discover the same registered inputs as a files-only user."
     (unless (and (is-a? class <class>) (memq <user> (class-precedence-list class)))
       (error "expected <user> subclass" class))
     (make class #:name name #:desktop desktop #:root root
-          #:additions (user-additions applications agents models mcp-servers skills)
+          #:additions (user-additions applications agents models mcp-servers skills sources)
           #:programs programs #:config-files config-files
           #:packages packages #:services services)))
 
@@ -138,16 +136,7 @@ explicit list, discover the same registered inputs as a files-only user."
   (with-assets (desk u) (resolve user-dots u m)))
 
 (define-method (user-components (u <user>) m)
-  (let ((base (resolve user-desktop u m)) (extra (additions u)))
-    (cond ((not extra) base)
-          ((not base) (with-assets extra (resolve user-dots u m)))
-          (else
-           (desktop #:name user (inherit base)
-             (applications (append (desktop-applications base) (desktop-applications extra)))
-             (agents (append (desktop-agents base) (desktop-agents extra)))
-             (models (append (desktop-models base) (desktop-models extra)))
-             (mcp-servers (append (declared-servers base) (declared-servers extra)))
-             (skills (append (declared-skills base) (declared-skills extra))))))))
+  (compose-home (resolve user-desktop u m) (additions u) (resolve user-dots u m)))
 
 (define-method (user-file-plans (u <user>) m)
   (let* ((root (resolve user-dots u m))

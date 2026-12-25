@@ -12,7 +12,8 @@
   #:use-module (dots desktop toolkit gtk)
   #:export (default-desktop))
 
-;; Selecting the baseline is explicit. A files-only user still has no desktop.
+;; Only a graphical Home opts into these choices. Headless agents and
+;; applications contribute their own packages, files and services.
 (define-desktop default-desktop
   (theme ef-dream)
   (session niri)
