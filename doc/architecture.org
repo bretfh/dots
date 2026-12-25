@@ -1,0 +1,333 @@
+#+title: Dots architecture and acceptance criteria
+#+options: toc:2 num:nil
+
+* What a site owns
+
+A stranger should be able to create one =site.scm=, adopt existing files,
+choose a workstation or server, ask what the declaration produces and
+test it in a VM. The same public interface must support an independent
+site with several machines, specialized hardware and shared users.
+See the [[file:framework.org][site guide]] for executable examples.
+
+| Concept | Responsibility | Implementation |
+|---------+----------------+----------------|
+| Site | Name the machines and validate the inventory. | [[file:../src/dots/site.scm][site]] |
+| Machine | Hardware, users, system policy, services and applications. | [[file:../src/dots/site/machine.scm][machine]] |
+| User | Home, software, preferences and differences between machines. | [[file:../src/dots/site/user.scm][user]] |
+| Component | Configurable implementation with its inputs and integration methods. | [[file:../src/dots/component.scm][component]] |
+| Desktop | Resolve providers for a selected session. | [[file:../src/dots/desktop.scm][desktop]] |
+| Command | Describe a named operation, its requirements and how to invoke it. | [[file:../src/dots/component/intent.scm][intent]] |
+| Profile | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/profile/base.scm][profile]] |
+| Package | Build an independently usable piece of software. | [[file:../src/dots/packages/][recipes by category]] |
+
+The site owns the hardware inventory, credentials policy, user files,
+personal package choices and local paths. The framework supplies a
+[[file:../src/dots.scm][public module]], reusable implementations and an optional baseline.
+Its [[file:../examples/site.scm][desktop example]] and [[file:../examples/server/site.scm][server example]] require only Guix.
+
+* Components and roles
+
+Take the application picker. The desktop asks for a *role* (=picker=).
+Fuzzel and Wofi are *components* that implement it. The instance chosen
+for a session is its *provider*. The operation a shortcut or agent can
+request is a *command* (=pick-application=), described by an =intent= record.
+
+** Follow one keystroke
+
+#+begin_src scheme
+(use-modules (dots))
+
+(define-desktop work
+  (inherit default-desktop)
+  (session niri sway)
+  (picker fuzzel wofi))
+
+(define ada (user #:name "ada" #:desktop work))
+(site #:machines (list (machine #:host "laptop" #:users (list ada))))
+#+end_src
+
+#+begin_example
+External shortcut → pick-application → selected picker
+
+Session         Choice                Result
+Niri, Sway      (picker fuzzel wofi)  fuzzel
+Niri, Sway      (picker wofi fuzzel)  wofi --show=drun
+Harbor          built in              native launcher, no external invocation
+#+end_example
+
+A site can also define its own picker. Harbor is an optional integrated
+session. Its own UI can implement a
+behavior without exposing a runnable command. Report native availability
+and command availability separately.
+
+Here is the other side of the same choice. This definition belongs in
+the Wofi module. A site can define its own picker the same way.
+
+#+begin_src scheme
+(define-component wofi <picker>
+  (description (c) "Wofi launches desktop entries in drun mode.")
+  (launch (c) "wofi --show=drun"))
+#+end_src
+
+| Symbol | Meaning here |
+|--------+--------------|
+| =<picker>= | The role class. Its shared method turns a launch command into the =pick-application= intent. |
+| =<wofi>= | The implementation class produced by =define-component=. |
+| =wofi= | Its default instance, suitable for passing to =picker=. |
+| =(desktop-provider work 'picker #:session niri)= | The selected object, =fuzzel= in this example. |
+| =(component-launch wofi)= | Wofi's own answer to the launch question. |
+| =(desktop-source work 'pickers)= | The declaration that chose the provider order. |
+
+The component owns how Wofi is installed and launched. The role
+owns what it means to pick an application. The desktop chooses Wofi
+or Fuzzel. The session translates the intent into its binding syntax.
+
+The desktop defines the role slots and accepted classes. The shared methods for desktop commands live in =(dots desktop)=. A new picker
+implements that contract. Adding it changes no Niri, Sway, shortcut,
+help or agent code. Test this with a picker defined entirely in a site.
+
+** What the component owns
+
+Keep =define-component= as checked shorthand for a GOOPS class, its
+default instance and methods. A clause such as =launch= defines a method
+of =component-launch=. Define the generic once. Keep arity checks,
+docstrings, source locations, =define-method= and =next-method=.
+
+| When asked | Methods | Responsibility |
+|------------+---------+----------------|
+| Identify | =component-implementation=, =component-name= | Which implementation and which configured instance? |
+| Import | =component-inputs= | Which conventional source paths can this instance accept, and where? |
+| Install | =component-packages=, =component-install-services= | Which Guix inputs must be present even for an installed alternative? |
+| Configure | =component-config-files=, =component-home-files=, =component-etc-files= | Which files does it generate, and in whose scope? |
+| Run | =component-services=, =component-autostart= | Which user services and per-session processes does an active provider need? |
+| Interact | =component-intents=, =component-uses= | Which operations does it offer and which operations does its UI request? |
+| Integrate | =component-provides=, =component-trait=, =component-servers=, =component-skills= | Native roles, reversible profile effects and optional agent integrations. |
+
+Methods answer with data. Resolution collects those answers once for a
+selected machine, user and, where applicable, session. Headless components
+need no desktop. Commands execute only on an explicit request. An intent
+describes an operation. Access control and isolation are separate design questions.
+
+- The first external provider is active. Later providers are installed
+  alternatives. Changing order changes bindings and startup. A missing
+  program is a build error. Never promote another provider at runtime.
+- A complete session answers its own native roles. Avoid duplicate
+  processes even when it answers several. Reject an incompatible explicit
+  override. An omitted external role can stay absent. A binding that
+  requires an absent role must be omitted or diagnosed.
+- Keep behavior shared across software. =open-editor= dispatches on
+  editor and terminal. =session-start= dispatches on session and component.
+  Neither asks for a program name. Separate manual lock, idle timeout,
+  before-sleep locking and staying awake.
+- A standalone =<application>= can contribute services, files or intents
+  without competing for a role. A user can have several. Selecting a role,
+  importing files or installing an application can refer to the same
+  instance. Retain all reasons and produce its outputs once.
+
+** Import and Emacs
+
+#+begin_src scheme
+(use-modules (dots) (oop goops))
+
+(define my-emacs
+  (make <emacs> #:daemon? #t #:extensions '("emacs-sly" "emacs-magit")))
+(define-desktop writing
+  (inherit default-desktop)
+  (editor my-emacs vim))
+(define ada
+  (user #:name "ada" #:desktop writing #:dots "dots"
+        #:programs (list my-emacs vim)
+        #:config-files '(("emacs/modules/mail.el" "emacs/modules/mail.el"))))
+#+end_src
+
+=#:dots= selects a source directory relative to the site. Omit
+=#:programs= to discover conventional inputs, supply instances to pin
+independent imports, or pass ='()= for only explicit mappings. A plain
+=#:config-files= pair installs a file without choosing a package.
+An independent import survives removal of the desktop. Selecting
+an editor alone never imports an arbitrary directory.
+
+=component-inputs= lives with each implementation. The importer handles
+paths and preview. It knows zero program names. =dots init= reports
+matches, packages, destinations and unclaimed files, then writes one
+site with the discovered programs pinned. Use =--preview= for the same
+plan without writing the site. Never evaluate discovered files
+or copy unknown trees. Check traversal, escaping links and overlapping
+destinations and explain which inputs enter the readable store.
+
+
+The default desktop selects Emacs. A Guix package supplies a
+[[file:../src/dots/desktop/editor/dots-starter.el][starter]] via =default.el= when the user has no init. The optional theme
+bridge writes =dots/emacs/theme.el= under the XDG configuration directory.
+The user's =emacs/theme.el= is independent.
+
+* What happens at runtime
+
+Guix builds the immutable Home and System. Shepherd owns services.
+A desktop session starts display-specific programs. A profile is useful
+when an operation crosses these boundaries. For example, a gaming
+profile can quiet Mako, inhibit a Swayidle timeout and ask Shepherd to
+start a remap. Its [[file:../src/dots/desktop/profile/runtime.scm][switcher]] checks each effect before and after the
+transition, attempts rollback on failure and preserves pre-existing state.
+
+The switcher needs the selection and the effects it acquired. The plan
+is compiled into the command. Per-display runtime state is temporary.
+A lock serializes switches. Other displays with a Wayland socket and a
+recorded claim keep a shared remap active until its last owner leaves.
+
+* Self-hosting
+
+A =<system-application>= answers =component-system-services= with Guix
+services and =component-system-dependencies= with service types for which
+the defaults suffice. The machine reuses an existing service of the same
+type. A component's =listener= describes an IPv4 address and port. The
+machine checks overlaps among declared applications. Each site chooses
+permitted clients with =#:access=. The firewall checks local destinations
+before Docker translates published ports, since those connections can
+bypass the input chain. See [[https://docs.docker.com/engine/network/packet-filtering-firewalls/][Docker networking]] and [[file:../src/dots/site/services/hardening.scm][the generated rules]].
+An inherited OS keeps its existing input policy unless the site declares
+additional machine firewall rules.
+
+The [[file:../src/dots/component/application/guix-publish.scm][substitute server]] and [[file:../src/dots/component/application/jellyfin.scm][media server]] supply health checks through
+=component-intents=. =dots explain= and =dots commands= read declarations.
+=dots-home run= uses the generation snapshot. Checking a local endpoint
+cannot establish access from a different network or prove media playback.
+
+** Application acceptance criteria
+
+| What someone asks | What the component should answer or arrange |
+|-------------------+--------------------------------------------|
+| What will change? | Preview software, account, storage, service, listener and network changes with their owners. |
+| Where is my music? | Bind the selected library read-only. If it requires a mount, wait for it and report a missing mount. |
+| How do I connect? | Show the reachable URL and the audience. Validate address and port conflicts. Explain any separate app login. |
+| Is it working? | Check the application, show its logs and distinguish an unavailable library from a failed process. |
+| Can I update or recover it? | Pin the software input, identify persistent state and rebuildable cache, document and test backup and restore. |
+| What if I remove it? | Remove its service and access rules. Preserve the library and application data. |
+
+Reverting a Guix generation changes software and configuration. An
+application's database may need its own restore. Show that distinction
+before an upgrade. Never advertise recovery that the component cannot
+perform. See [[https://doc.yunohost.org/en/backup/][YunoHost's backup model]] for the user-facing precedent.
+
+
+=dots applications= previews the Scheme forms used by =dots init --server=.
+The catalog and =dots explain= share the same application description.
+Shared resources such as a proxy or TLS
+certificate need an owner and tests for removal of a single application.
+Application access controls, a backup workflow and managed upgrades
+are open work. See [[file:framework.org][the site guide]] for the current inputs and limits.
+
+* Release plan and acceptance checks
+
+** 1. Start with one file
+
+The [[file:framework.org][site guide]] covers the bundled VM, a new desktop and an existing
+directory of files. Only =dots init= creates =site.scm=. With =--preview=
+it prints the declaration without writing it. Importing files alone
+creates a Home. Adding a desktop is a separate choice. Neither path
+adopts the host disks or bootloader.
+
+[[file:../tests/init.sh][Init checks]] cover the caller directory, spaces, relocation, unclaimed
+inputs and refusal to overwrite a site. [[file:../tests/import.sh][Import checks]] exercise path
+validation, collisions and a Home build. Preview covers inputs. A
+generation diff shows what would change on an existing machine.
+
+** 2. Explain a desktop in terms of what a person can do
+
+| Question | Answer |
+|----------+--------|
+| Who handles editing? | The editor role selects a component such as Emacs. |
+| What can I ask it to do? | The command =open-editor= accepts an optional file. |
+| How can I invoke it? | Use a session shortcut or =dots-home run open-editor -- notes.org=. |
+| Which key does that here? | =dots-home commands= lists the bindings by session. |
+| What stays changed until I switch back? | A profile can coordinate temporary effects such as gaming. |
+
+The Scheme =intent= record describes a command. The site CLI and MCP
+=commands= tool inspect the declaration. =dots-home commands= inspects
+the built generation. Entries distinguish shell invocation, native-only
+behavior and unavailability. The earlier =intents= listing remains for
+callers that expect external operations. Descriptions grant no authority.
+
+** 3. Share choices across sessions
+
+The desktop resolves providers for each session. Niri and Sway render
+their native configurations from these choices. Test by changing the
+picker once, checking both sessions' command lists and pressing =Mod+D=
+in each. Also check =Mod+E= for the editor, terminal launch, the lock and Waybar. Integrated
+environments own their internal UI. A built-in picker or lock must
+appear as native-only without starting an external duplicate.
+
+** 4. Keep device remapping independent of application bindings
+
+The optional gaming profile can quiet Mako, inhibit the idle timeout
+and ask Shepherd to start a device remap. The remap applies to that
+device regardless of focus. Keep manual and before-sleep locking.
+An unsupported trait, such as =awake= in a session without an idle
+handler, prevents entry before changes begin.
+
+[[file:../tests/profile.scm][Profile tests]] cover rollback, reconciliation and shared ownership.
+In a guest with the matching input device, check each press and release,
+unplug, a missing device, a stopped service and pre-existing notification
+settings. Return to =default= and confirm the prior state.
+
+** 5. Give new Emacs users a starting point
+
+The [[file:framework.org][site guide]] covers the starter, =vanilla-emacs= and a custom daemon.
+[[file:../tests/emacs.sh][Editor checks]] exercise normal startup, a filename with spaces, save and
+reopen, help keys, existing init files and the Home migration guard.
+Check a custom daemon separately in its own site.
+
+** 6. Validate the candidate and the running machine separately
+
+Run the stock Guix checks below, compile the channel, and test a separate
+multi-machine site with its pinned dependencies. Build each Home and
+System and boot the VMs. Check bindings, input devices and services.
+Compare active and candidate generations, including dependencies,
+unmanaged files and changes requiring a fresh login.
+
+The owner records the current generations and recovery commands before
+switching. Choose update order from the dependencies. Confirm login,
+physical devices, editor, shortcuts, services and rollback on the target
+machine. Publish only after acceptance and verify the published channel
+from a fresh installation.
+
+* Future Harbor work · application key translation
+
+An application may expect a different key sequence from the one a user
+prefers. For example, someone might want =C-n= to send a Down arrow in
+one application and leave =C-n= alone everywhere else. The desired
+operation is to deliver input to the application. Running a desktop
+command based on which window has focus solves a different problem.
+
+Explore a shared way to define application keymaps in Harbor, inspired by
+EXWM simulation keys. First establish what the Harbor and River interfaces
+can intercept and deliver. Test against a receiving application, including
+modifier release, repeats, unmatched input, focus changes during a
+sequence and the lock screen. Check that translated input cannot feed
+back into the same mapping. Decide on a public declaration only after
+that experiment. This work is outside the release criteria. Niri and
+Sway need no equivalent implementation.
+
+* Verification
+
+Run =sh tests/check.sh --build= on stock Guix. It loads each public
+module, tests the site, desktop and profile APIs, builds an imported Home,
+packages the CLI and builds both examples. Boot with =dots build vm
+--example --run= or select the site, host and user. See the
+[[file:guide.org][desktop guide]] for session checks and site-specific tests.
+
+Keep these release checks separate from the build result.
+
+- Replace a picker in two sessions, inspect the provider and start it.
+  Repeat with a local component, a different bar, editor and lock.
+  Ensure an integrated desktop does not start duplicate helpers.
+- Import ordinary and custom paths, verify source and generated files
+  have distinct owners, and try the same Home on different machines.
+- Test a real LAN client, denial outside the allowed network, an absent
+  library mount, restart, upgrade, data restore and removal.
+- Exercise the optional package integrations independently, including
+  a launcher without game add-ons and existing hand-installed add-ons.
+- Test a clean, pinned channel and an independent multi-machine site.
+  Check the independent [[https://github.com/bretfh/harbor][Harbor channel]] and keep the base usable without it.
+- Keep intent descriptions reusable by Emacs, desktop help and agents.
+  Voice input and capability enforcement remain separate future work.

@@ -1,0 +1,10 @@
+#!/bin/sh
+exec guix repl -- "$0" "$@"
+!#
+(define framework (dirname (dirname (canonicalize-path (current-filename)))))
+(add-to-load-path (string-append framework "/src"))
+(use-modules ((dots site) #:select (site-load-dirs)))
+(define dirs (site-load-dirs))
+(for-each (lambda (dir) (add-to-load-path dir)) dirs)
+(use-modules (dots tools cli))
+(exit (main framework dirs (cdr (command-line))))

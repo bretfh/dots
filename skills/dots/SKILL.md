@@ -1,36 +1,42 @@
 ---
 name: dots
-description: How a dots machine is declared and how a change to it gets applied - users/NAME.scm declares a person's machines, user and desktops; dispatch on (user, machine); desktop components as define-component forms; themes, agents, MCP servers, local models, crash capture; build and diff before the user applies. Use for any change to this machine, its desktop, packages, services, kernel, udev, agents or anything "in dots".
+description: How a dots machine is declared and how a change to it gets applied - site.scm declares machines, users and desktops; dispatch on (user, machine); desktop components as define-component forms; themes, agents, MCP servers, local models, crash capture; build and diff before the user applies. Use for any change to this machine, its desktop, packages, services, kernel, udev, agents or anything "in dots".
 ---
 
 # dots
 
-dots is a Guix system and home configuration written in Guile with GOOPS, plus nonguix. Everything about a machine is declared, and a change is a new generation that the user applies and can roll back. The checkout is usually `~/dots`.
+Dots is a Guix framework written in Guile with GOOPS. Each site supplies its own machines, accounts, policies and optional channels. Everything about a machine is declared, and a change is a new generation that the user applies and can roll back. The checkout is usually `~/dots`.
 
 Three files sit beside this one:
 - `reference.md` is rendered from the configuration at every home build. It lists the machines, each desktop's roles, and every question with the classes that answer it. Read it instead of guessing.
 - `notes.md`, when it exists, is the user's own: their conventions, machines and habits. It overrides anything general here.
-- The `dots` MCP server answers the same questions about the checkout as it is on disk, uncommitted edits included.
+- The `dots` MCP server reads the checkout, including uncommitted edits. Use `explain` with a role, package, profile, class or configuration path to trace a choice and its source. The installed `dots-home explain NAME` reads the home generation's snapshot. From the checkout, `bin/dots explain NAME` reads current declarations.
 
 ## Applying changes
 
 The user applies changes. An agent edits, builds and reports; it never reconfigures.
-- Home (packages, desktop components, config files, shells, agents) is `guix home reconfigure home.scm`. System (kernel, modules, udev, system services, firewall, users, `/etc`) is `guix system reconfigure system.scm`. A user's file may wrap both under its own names (see `notes.md`).
-- To check an edit, use the MCP `build` tool (or `guix home build` with the same `-L` flags the user's wrapper passes). Then `diff` the result against the active generation, or run a command inside it with `try`. Never run a system build or reconfigure to "check".
-- In the reply, say which one the change needs. Whatever a `user-*` method returns is home. Whatever a `machine-*` method or a component's `etc-files` returns is system.
+- Changes to Home cover packages, desktop components, configuration and user services. System changes include kernel, system services and accounts. Use the site's documented update commands.
 - Commit only when the user asks, and stage named paths only: the user edits the same tree.
+
+## A new person
+
+For a site with `site.scm`, use the framework's `bin/dots` from that directory or set `DOTS_SITE`. Only the site declaration is required. The CLI passes a selector to Guix with `-e`. Use `dots build home` for a build or `dots container -- COMMAND` for an isolated check. The user can run `dots update-home` for the first switch.
+
+For a new site, run `dots init --site DIR --from ./dots --user LOGIN --host HOST --preview`. Relative inputs resolve under DIR. Use `--desktop` for the default desktop, alone or with `--from`. Omit `--preview` to write only `DIR/site.scm`. The final expression of `site.scm` is a `(site #:machines ...)` value. Inspect with `dots explain NAME`, or `dots mcp` from that directory. New starter generations install `dots-home` for snapshot queries. Check a site's notes for local wrappers and optional load paths.
+
+Use `dots build vm --example --run` to boot the public example. Use `dots build vm --host HOST --user LOGIN --run` for a specific site. Add `--serial` for a headless guest, or omit `--run` for a build only.
 
 ## Where things live
 
-- `users/NAME.scm`: one person's machines, user class, desktops and `machines` list. Raw assets go in `users/NAME/`. Nothing in `src/` names a person.
+- A site declares machines in `site.scm`.
 - Per-machine differences are a `define-method` on that machine's class, usually `(append (next-method) ...)`. Never test the hostname.
-- User generics (`user-packages`, `user-services`, `user-desktop`, `user-groups`, `user-environment`) dispatch on `(user, machine)`; see `src/dots/user.scm`.
-- `src/dots/machine.scm`: `<machine>`, `<workstation>`, `<guest>`, the `machine-*` generics and `machine->operating-system`. A workstation collects its users' desktop PAM and `/etc` files and installs crash capture.
-- `src/dots/core.scm`: the roles (`<compositor> <bar> <picker> <terminal> <editor> <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>`), the `component-*` questions, and `define-component`.
+- User generics (`user-packages`, `user-services`, `user-desktop`, `user-groups`, `user-environment`) dispatch on `(user, machine)`; see `src/dots/site/user.scm`.
+- `src/dots/site/machine.scm`: `<machine>`, `<workstation>`, `<guest>`, the `machine-*` generics and `machine->operating-system`. A workstation collects its users' desktop PAM and `/etc` files and installs crash capture.
+- `src/dots/component.scm`: the roles (`<compositor> <bar> <picker> <terminal> <editor> <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>`), the `component-*` questions, and `define-component`.
 - `src/dots/desktop.scm`: the `desktop` record (role lists with the primary first, plus `theme`, `themes`, `mcp-servers`, `skills`, `instructions`, `models`).
-- `src/dots/home/services/`: one file per desktop program. `src/dots/agent/`: agents, MCP servers, usage readers, local models.
-- `src/dots/hardening.scm` (sysctls, kernel arguments, module blacklist, `open` for firewall rules), `src/dots/crash.scm`, `src/dots/theme/`, `src/dots/packages/` (the dots channel).
-- `skills/`: skills shipped to every user's agents. `mcp/`: the dots MCP server scripts. Both stay outside `src/`: guix loads everything under a `-L` directory as a module, so a script there would run during every build.
+- `src/dots/desktop/`: one file per desktop program. `src/dots/component/agent/`: agents, MCP servers, usage readers, local models.
+- `src/dots/site/services/hardening.scm` (sysctls, kernel arguments, module blacklist, `open` for firewall rules), `src/dots/site/services/crash.scm`, `src/dots/desktop/theme/`, `src/dots/packages/` (the dots channel).
+- `skills/`: optional agent skills. `mcp/`: the dots MCP server scripts. Both stay outside `src/`: guix loads everything under a `-L` directory as a module, so a script there would run during every build.
 
 ## Components
 
@@ -38,8 +44,28 @@ A component is one `define-component` form: `(define-component niri <compositor>
 - Each clause names a question without its `component-` prefix and takes the question's own arguments.
 - A wrong count, an unknown question, or a question answered twice fails at expansion.
 - `#:name` sets the component name when it differs from the variable (`claude-code` is `claude`). `#:slots` adds slots.
-- A new question is a generic with a default in `core.scm` plus one entry in `%question-arity`. Core checks that table against the generics when it loads.
+- Add a question to `define-questions` in `src/dots/component.scm`. The signature, docstring and default body define its exported generic, default method and arity check.
+- A session can be a compositor or an integrated desktop environment. Query `desktop-provider` with the role and `#:session` to see which object implements it. The `provides` clause declares built-in roles. Install and start a multi-role provider once.
+- In `define-desktop`, `(editor emacs vim)` selects Emacs with Vim installed. `(inherit parent)` comes first. The plural spelling `(editors expression)` accepts a computed list. Both preserve the declaration and source location through inheritance.
+- Use `(uses (c desktop) ...)` for actions. Each entry is a list of role symbol, location label and command or `#f`. Use the same entries to generate bindings and controls.
 - New behaviour is a slot or a method, never a value hardcoded where it is used.
+
+A role list has one primary followed by optional installed alternatives. There is no failover between programs.
+- Use `packages` and `install-services` for installation. Only primaries contribute `services` for running daemons. Each component keeps its files.
+- Use `(session-start compositor component desktop)` in `(dots desktop)` to specialize startup for a pair, and `(open-editor editor terminal)` for a graphical launch. These are ordinary GOOPS methods outside `define-component`. The terminal can be #f.
+- Render compositor settings in the context returned by `(desktop-for-session desktop compositor)`. The MCP `component` report shows potential commands for each pair. A static session such as Sway can ignore these.
+
+## Commands
+
+Use `dots commands` to see a site and `dots-home commands` to see a generation. Both accept `--json`. The MCP `commands` tool inspects the site. A native-only operation has no external entry point. For a shell command, check `dots-home run --dry-run NAME` before invocation. The old `intents` listing remains available.
+
+The baseline desktop supplies a built-in Emacs welcome through the Guix profile. Use `(editor vanilla-emacs)` for plain Emacs. The starter skips existing init files. Explicit Home updates check for unmanaged init files before installing a site init.
+
+## Desktop help
+
+- `dots explain Mod+E` traces a generated Niri shortcut. `bindings` provides chord and action pairs from the same nodes used for rendering.
+- The example Harbor bar opens help with `?`. The full session uses Super+F1. Inside help, Ctrl+H followed by k, w, p or h selects keys, widgets, windows or all topics. Inspect a bar icon by clicking it with help open.
+- `src/dots/desktop/session/harbor-help.lisp` reads `.local/share/dots/help.sexp` with reader evaluation disabled. Test both configurations against a candidate Home containing Harbor with `sh tests/harbor-help.sh STORE-PATH`.
 
 ## Themes
 
@@ -47,6 +73,13 @@ A component is one `define-component` form: `(define-component niri <compositor>
 - Every theme's files are in the generation under `~/.local/share/dots/themes/NAME`. The `~/.config` entries that differ between themes point through `~/.local/state/dots/theme`.
 - `dots-theme NAME` repoints that link and runs the theme's `retint`: each primary's `component-retint`, which defaults to its reload command.
 - The choice is state: a reconfigure keeps it unless that theme is no longer declared.
+
+## Profiles
+
+- A profile declares traits and optional remaps. The desktop report shows the effects contributed by the primary components. A trait with no handler fails at evaluation.
+- Return a `profile-effect` from `(dots desktop profile base)` with `check`, `enter` and `leave` shell commands. The read-only check exits 0 for active, 1 for absent and 2 or higher for unknown. Set `session-local?` for processes the compositor starts afresh on login.
+- `dots-profile --status` inspects the selected profile. `dots-profile --reconcile` reapplies missing effects. Re-selecting a profile also reconciles. Login returns to default. Switching uses a lock, verifies commands and attempts rollback on failure.
+- The runtime keeps the selection and names of changes it made in one file per display under `$XDG_RUNTIME_DIR`. Guix Home installs the switcher and Shepherd manages the remap service. Switch back to default before removing a profile or its handlers. Use `guix repl tests/profile.scm` for isolated tests.
 
 ## Agents
 

@@ -3,3 +3,5 @@
 .#*
 *.pre-claude-code
 /.agent-shell/
+/.qwen/
+/eww-mockups.html

@@ -1,4 +1,5 @@
 (use-modules (json)
+             (guix profiles)
              (srfi srfi-1)
              (ice-9 match)
              (ice-9 popen)
@@ -6,14 +7,18 @@
              (ice-9 textual-ports)
              (ice-9 ftw))
 
-(define-values (root person load-dirs)
+(define-values (root site load-dirs)
   (match (command-line)
-    ((_ root person . dirs) (values root person dirs))))
+    ((_ root "--site" dir . dirs) (values root (canonicalize-path dir) dirs))))
+
+(add-to-load-path (string-append root "/src"))
+(setenv "DOTS_LOAD_PATH" (string-join load-dirs ":"))
 
 (define (load-flags)
   (append-map (lambda (d) (list "-L" d)) (cons (string-append root "/src") load-dirs)))
 
-(define home-entry (string-append root "/home.scm"))
+(define (home-target)
+  (list "-e" ((@ (dots site) site-expression) 'home)))
 
 (define (run timeout argv)
   (let* ((port (apply open-pipe* OPEN_READ "timeout" (number->string timeout)
@@ -40,7 +45,7 @@
         (lambda ()
           (run 900 (append (list "guix" "repl") (load-flags)
                            (list (string-append root "/mcp/query.scm")
-                                 root person tool (scm->json-string args) out))))
+                                 site tool (scm->json-string args) out))))
       (lambda (status output)
         (let ((text (and (zero? status) (file-exists? out)
                          (call-with-input-file out get-string-all))))
@@ -58,13 +63,20 @@
   (find (lambda (l) (string-prefix? "/gnu/store/" l))
         (reverse (string-split text #\newline))))
 
+(define (home-command args action)
+  (define (selector key variable)
+    (let ((value (arg args key #f)))
+      (if value (list (string-append variable "=" value)) '())))
+  (append (list "env" (string-append "DOTS_SITE=" site)) (selector "machine" "DOTS_HOSTNAME")
+          (selector "user" "DOTS_USER")
+          (list "guix" "home") (load-flags) (list action) (home-target)))
+
 (define (build args)
   (let ((dry? (arg args "dry_run" #f)))
     (call-with-values
         (lambda ()
           (run (arg args "timeout" 1800)
-               (append (list "guix" "home") (load-flags)
-                       (list "build" home-entry)
+               (append (home-command args "build")
                        (if dry? '("--dry-run") '()))))
       (lambda (status output)
         (cond ((not (zero? status))
@@ -91,16 +103,14 @@
             (or (scandir here (lambda (n) (not (member n '("." ".."))))) '())))))
 
 (define (manifest-versions generation)
-  (let ((file (string-append generation "/profile/manifest")))
-    (if (file-exists? file)
-        (match (call-with-input-file file read)
-          (('manifest _ ('packages (entries ...)) . _)
-           (filter-map (match-lambda
-                         (((? string? name) version output . _)
-                          (cons (string-append name ":" output) version))
-                         (_ #f))
-                       entries))
-          (_ '()))
+  ;; Guix can encode a direct entry as a reference to a propagated input.
+  (let ((profile (string-append generation "/profile")))
+    (if (file-exists? (string-append profile "/manifest"))
+        (map (lambda (entry)
+               (cons (string-append (manifest-entry-name entry) ":"
+                                    (manifest-entry-output entry))
+                     (manifest-entry-version entry)))
+             (manifest-entries (profile-manifest profile)))
         '())))
 
 (define (small-text? p)
@@ -161,8 +171,8 @@
         (call-with-values
             (lambda ()
               (run (arg args "timeout" 1800)
-                   (append (list "guix" "home") (load-flags)
-                           (list "container" home-entry "--" "sh" "-c" command))))
+                   (append (home-command args "container")
+                           (list "--" command))))
           (lambda (status output)
             (values (not (zero? status))
                     (scm->json-string `((status . ,status) (output . ,(tail-lines output 200)))
@@ -192,29 +202,39 @@
      "Every machine the config declares: host, class chain, users, which one this is."
      ,(props))
     ("desktop"
-     "A user's desktop on a machine: each role with its primary first and fallbacks after, theme, MCP servers, skills, packages."
+     "A user's desktop on a machine: each role with its primary first and installed alternatives after, theme, profile traits and effects, MCP servers, skills, packages."
      ,(apply props where))
+    ("commands"
+     "Commands, bindings and availability by session. Inspection only."
+     ,(apply props where))
+    ("intents"
+     "List the selected user's operations by session in the checkout. Does not run them."
+     ,(apply props where))
+    ("explain"
+     "Trace a choice to its declaration, shortcuts, services and files, or look up a direct package owner, profile, class or question in the checkout."
+     ,(required (apply props (append where '(("name" "string" "e.g. editor, emacs-pgtk, gaming, or ~/.config/niri/config.kdl")))) "name"))
     ("component"
-     "One component (by name, e.g. niri, claude, or class, e.g. <niri>): class chain, which questions its classes answer, and the text of every file it generates for ~/.config, ~ and /etc."
+     "One component (by name, e.g. niri, claude, or class, e.g. <niri>): class chain, which questions its classes answer, potential session-start and open-editor commands with selected methods, and the text of every file it generates for ~/.config, ~ and /etc."
      ,(required (apply props
                        (append where
                                '(("name" "string" "component name or class name")
                                  ("build" "boolean" "build generated files that are not plain text (default false)"))))
                 "name"))
     ("question"
-     "The generics a component answers. Without a name, every question with its default's docstring; with one, every class that answers it."
+     "The generics a component answers, including session-start and open-editor. Without a name, every question with its default's docstring; with one, every class that answers it."
      ,(props '("name" "string" "e.g. component-autostart")))
     ("build"
      "guix home build of the config as it is on disk. Returns the generation store path; nothing is applied. dry_run lists what would be built or downloaded."
-     ,(props '("dry_run" "boolean" "only report what would be built or substituted")
-             '("timeout" "integer" "seconds, default 1800")))
+     ,(apply props (append where '(("dry_run" "boolean" "only report what would be built or substituted")
+             ("timeout" "integer" "seconds, default 1800")))))
     ("diff"
      "Compare a built home generation with the active one: changed, added and removed files (with unified diffs for small text) and package versions."
      ,(required (props '("generation" "string" "store path returned by build")) "generation"))
     ("try"
      "Run a shell command inside guix home container of the config on disk, isolated from the real home."
-     ,(required (props '("command" "string" "shell command to run in the container")
-                       '("timeout" "integer" "seconds, default 1800"))
+     ,(required (apply props (append where
+                                    '(("command" "string" "shell command to run in the container")
+                                      ("timeout" "integer" "seconds, default 1800"))))
                 "command"))
     ("generations"
      "List home generations, the active one marked."
@@ -222,7 +242,7 @@
 
 (define (call name args)
   (match name
-    ((or "machines" "desktop" "component" "question") (query name args))
+    ((or "machines" "desktop" "component" "question" "explain" "commands" "intents") (query name args))
     ("build" (build args))
     ("diff" (diff args))
     ("try" (try args))

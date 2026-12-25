@@ -1,0 +1,150 @@
+#+title: dots
+#+options: toc:nil num:nil
+
+dots is a framework for declaring a system with Guix. You define a site that
+owns its machines, users, services and files. You can ask why a program is
+installed, change a declaration and build a new generation.
+
+* Try Dots
+
+With the Dots channel available, install =dots-cli= through Guix.
+For a local checkout, run this in the framework directory instead.
+
+#+begin_src sh
+export PATH="$(guix build -L "$PWD/src" dots-cli)/bin:$PATH"
+#+end_src
+
+Try =dots build vm --example --run= without creating a site. To start
+your own site, choose one of the following paths. These examples use
+=ada= on =laptop=. Substitute your login and host.
+
+** Start with the default desktop
+
+Pick a new directory outside the framework. Preview the declaration,
+create it, then build a test VM. The parent directory must exist.
+
+#+begin_src sh
+dots init --site ~/mydots --desktop --user ada --host laptop --preview
+dots init --site ~/mydots --desktop --user ada --host laptop
+dots build vm --site ~/mydots --host laptop --user ada
+#+end_src
+
+** Start with your files
+
+Suppose your site already contains =~/mydots/dots/emacs/init.el=.
+Run these commands from anywhere. Add =--desktop= to both init commands
+if you also want the default desktop.
+
+#+begin_src sh
+dots init --site ~/mydots --from dots --user ada --host laptop --preview
+dots init --site ~/mydots --from dots --user ada --host laptop
+cd ~/mydots
+dots explain emacs
+dots build home --user ada --host laptop
+#+end_src
+
+#+begin_example
+~/mydots/
+├── site.scm             created by dots init
+└── dots/emacs/init.el   your existing file
+#+end_example
+
+Preview writes nothing to the site. Init refuses to overwrite an existing
+=site.scm=. A relative =--from= starts inside the site. Keep secrets out
+of the inputs. Selected files enter the publicly readable Guix store.
+
+The Home build leaves your running Home alone. Try =dots container -- sh=
+to inspect it in isolation. The generated site is ordinary Guile.
+Its =#:programs= list pins the imports. Edit it to opt into new
+directories or supply an explicit =#:config-files= mapping.
+
+#+begin_src scheme
+(use-modules (dots))
+
+(define ada (user #:name "ada" #:dots "dots" #:programs (list emacs)))
+(site #:machines (list (machine #:host "laptop" #:users (list ada))))
+#+end_src
+
+A user can belong to several machines. Add Home packages and services
+to =user=, or supply a Guix operating system with =machine #:system=.
+Applications, agents, models, servers and skills can live directly on a
+=user= with =#:applications=, =#:agents=, =#:models=, =#:mcp-servers= and
+=#:skills=. A headless user needs no theme or login session.
+
+Omit =#:programs= for discovery. Adding a desktop keeps independent imports.
+Add a desktop with =define-desktop=. Use =dots explain NAME= for the
+site, =dots-home explain NAME= for a built generation, and
+=dots mcp= for the site's inspection and build tools.
+
+* Choose a desktop
+
+For a working Niri desktop, use =#:desktop default-desktop= in the
+=user= above. It includes Waybar, Fuzzel, Alacritty, Emacs, notifications,
+locking and audio. Leave off =#:dots= and =#:programs= to start without files.
+Open Emacs with =Mod+E=. The [[file:src/dots/desktop/editor/dots-starter.el][welcome page]] uses built-in Emacs features.
+Your own init takes precedence. The bundled VM example imports its own init.
+
+To change just the picker, define this before =ada= and use =#:desktop desk=.
+
+#+begin_src scheme
+(define-desktop desk
+  (inherit default-desktop)
+  (session niri sway)
+  (picker wofi))
+#+end_src
+
+A complete environment such as Harbor can supply its own picker and bar.
+=dots explain picker= shows the provider for each session. =dots why wofi=
+shows what brought the program into your Home.
+
+Use =dots commands= to see what each session offers and which keys invoke
+it. Inside the built Home, try =dots-home commands= and
+=dots-home run open-editor -- "project notes.org"=. A command marked
+as built in is available through the session's own interface.
+
+* Run a server
+
+Run =dots applications= to see the Scheme declarations, services and
+health checks. In an empty directory, create and boot a Guix cache.
+This writes one =site.scm= like the [[file:examples/server/site.scm][headless example]].
+
+#+begin_src sh
+dots init --server guix-publish --host cache
+dots explain guix-publish
+dots build vm --host cache --run --serial
+#+end_src
+
+Inside the guest, log in as =root= and run =curl http://127.0.0.1:8080/nix-cache-info=.
+The [[file:doc/framework.org][site guide]] covers machine applications, imported files and commands.
+
+* Try a desktop in a VM
+
+Run the [[file:examples/site.scm][bundled example]] from anywhere, even before creating a site.
+
+#+begin_src sh
+dots build vm --example --run
+#+end_src
+
+In the terminal, log in as =root= and run =passwd ada= inside the guest.
+Log out and use =ada= in the graphical window. Choose Niri or Sway and
+try =dots-home commands= or =dots-home run open-editor -- notes.org=.
+
+From your site directory, select a machine and one of its users.
+
+#+begin_src sh
+dots build vm --host laptop --user ada --run
+#+end_src
+
+A Home-only machine gets a test OS. Otherwise the guest uses its declared
+System with the selected Home. Guix shares the store. Disk changes disappear
+on shutdown. The built-in runner disables networking and uses 4 virtual CPUs,
+8 GiB of RAM and VirGL. Add =--serial= for a headless EGL display.
+
+Omit =--run= to print a Guix launcher for your own QEMU options.
+Use =--root FILE= with a fresh path to keep it.
+
+See the [[file:doc/framework.org][site API and examples]], [[file:src/dots.scm][public bindings]] and
+[[file:doc/guide.org][desktop guide]]. The [[file:doc/architecture.org][architecture and acceptance criteria]] describe what
+belongs to Dots and what a site supplies. Run =sh tests/check.sh --build=
+from a checkout to check the public modules, import a sample site, build
+the CLI and build both example VMs.

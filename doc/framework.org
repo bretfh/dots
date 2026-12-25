@@ -1,0 +1,262 @@
+#+title: Write a site
+#+options: toc:2 num:nil
+
+A site is a collection of machines. Each machine names its users. The same
+user can appear on several machines. A site can also be entirely headless.
+
+* From existing files to one declaration
+
+Select the site with =--site DIRECTORY=. Without that option, Dots uses
+=DOTS_SITE= if set, then the current directory. An explicit =--site= lets
+=init= create the last directory if its parent exists. Other commands
+expect an existing site. Keep the site separate from the framework.
+
+With =~/mydots/dots/emacs/init.el=, run the following from any directory.
+
+#+begin_src sh
+dots init --site ~/mydots --from dots --host laptop --user ada --preview
+#+end_src
+
+The proposed Scheme goes to standard output. The site path, input
+directory, package names, file mappings and unclaimed inputs go to
+standard error. Only selected inputs go into the store at build time.
+A source inside the site becomes a relative path, so the site can move.
+An external directory becomes an absolute path that must remain accessible.
+
+Omit =--preview= to create =~/mydots/site.scm=. Init refuses to overwrite
+it. Use =--desktop= on its own for a fresh desktop, or combine it with
+=--from= to keep your files. The files-only example produces this site.
+
+#+begin_src scheme
+(use-modules (dots))
+
+(define owner
+  (user #:name "ada" #:dots "dots" #:programs (list emacs)))
+
+(site #:machines (list (machine #:host "laptop" #:users (list owner))))
+#+end_src
+
+In =~/mydots= use =dots explain emacs= and =dots build home=. With multiple machines
+or accounts, pass =--host laptop --user ada=. A relative =#:dots= path
+starts at the site directory. Imported files enter the readable Guix store.
+Keep credentials outside the inputs. Site code is executable Guile.
+
+| To do this | Supply this on =user= |
+|------------+------------------------|
+| Discover components with matching inputs | =#:dots "dots"= |
+| Keep the same selection as directories change | =#:programs (list emacs vim)= |
+| Use only explicit file mappings | =#:programs '()= |
+| Install =dots/mail/mail.el= under =~/.config/emacs/modules/= | =#:config-files '(("emacs/modules/mail.el" "mail/mail.el"))= |
+| Install additional tools or services | =#:packages= or =#:services= |
+| Add applications independent of a session | =#:applications= |
+| Choose agent integrations | =#:agents=, =#:models=, =#:mcp-servers=, =#:skills= |
+
+Each component declares accepted inputs. For example, Emacs accepts
+=init.el=, =early-init.el= and =theme.el=. Add other paths explicitly.
+A matching file never selects a primary editor. Unknown files remain
+unclaimed. Symlinks along imported paths and overlapping destinations
+are errors. See [[file:../src/dots/component/import.scm][the importer]].
+
+* Add a desktop
+
+Add =#:desktop desk= to the user and define =desk= before the user.
+
+#+begin_src scheme
+(define-desktop desk
+  (inherit default-desktop)
+  (session niri sway)
+  (picker wofi fuzzel)
+  (editor emacs vim))
+#+end_src
+
+Both sessions use Waybar. Wofi handles the picker and Fuzzel remains
+installed. To use Fuzzel instead, reverse the two. =dots explain picker=
+traces the declaration. =dots why wofi= traces the package. See the
+[[file:guide.org][desktop guide]] for a custom component and an integrated session.
+
+** Start Emacs
+
+The default editor opens a new process. With no init, Emacs reads a
+[[file:../src/dots/desktop/editor/dots-starter.el][short starter]] through its site default. It enables key hints, minibuffer
+history, saved positions and matching delimiters. Opening a file goes
+straight to it. On an empty launch try =C-h t= for the tutorial, =C-h k=
+to describe a key or =M-x dots-welcome= to return to the welcome page.
+
+Choose =(editor vanilla-emacs)= to skip the starter. When pinning
+imports, use the same editor instance in =#:programs=. An existing init
+or early init takes precedence. Before importing an init, =dots update-home=
+checks for unmanaged files in the usual Emacs locations and stops on a
+conflict. Decide which file to keep before migrating.
+
+To edit the starter yourself, run this in your site after the default
+desktop Home is installed. Include =#:dots "dots"= in the user declaration
+and let Dots discover the file, or include =emacs= in =#:programs=.
+
+#+begin_src sh
+mkdir -p dots/emacs
+cp -i ~/.guix-home/profile/share/emacs/site-lisp/dots-starter.el dots/emacs/init.el
+dots explain emacs
+dots build home
+#+end_src
+
+** Use an Emacs daemon
+
+To opt into a daemon, add
+=(use-modules (oop goops))= and construct an instance before =desk=.
+
+#+begin_src scheme
+(define writing
+  (make <emacs> #:daemon? #t #:extensions '("emacs-sly" "emacs-ef-themes") #:theme? #t))
+#+end_src
+
+Use =(editor writing vim)= and =#:programs (list writing)=. The optional
+theme bridge is generated separately at =~/.config/dots/emacs/theme.el=.
+Load it from your own init if desired.
+
+* Select a machine
+
+| Machine declaration | Result |
+|---------------------+--------|
+| =#:host= and =#:users= | A Home target. The VM command supplies a test OS. |
+| =#:system= | Extend an existing Guix operating-system. |
+| =#:class <guest>= | A bootable guest with a virtual disk and serial console. |
+| Custom subclass of =<workstation>= | Specialize hardware and policy using GOOPS. |
+
+Add =#:packages=, =#:services= and =#:applications= to a System machine.
+Reuse a user object on several hosts. For different behavior on a class of
+machine, specialize =(user-desktop user machine)= or =(user-services user machine)=.
+Use ordinary Guile imports if you decide to split the file.
+
+In a REPL started from the site with Dots on the load path, evaluate
+=(use-modules (dots))= and =(define inventory (load-site))=. Inspect
+=(site-machines inventory)= or construct Guix values with
+=(select-home inventory #:host "laptop" #:user "ada")= and
+=(select-system inventory #:host "cache")= for the corresponding sites.
+
+* Serve applications
+
+Run =dots applications= from anywhere to preview each declaration,
+its defaults, services and health checks. In a new directory, try
+=dots init --server jellyfin --host media=. Set the library path in
+=site.scm=, then run =dots explain jellyfin= and =dots build vm --host media=.
+The library path refers to the guest filesystem when testing in a VM.
+
+The [[file:../examples/server/site.scm][Guix cache example]] also runs without a Home user. For an existing
+machine, add the same form to its =#:applications= list. A machine
+can serve applications while providing a desktop.
+
+| Application | Inputs and defaults | Check from the server |
+|-------------+---------------------+-----------------------|
+| =(guix-publish)= | Loopback port 8080. Cache in =/var/cache/publish=. Clients must authorize the server's signing key. | =check-guix-publish= reads =/nix-cache-info=. |
+| =(jellyfin #:library "/srv/music")= | Pinned OCI image. Loopback port 8096. Library mounted read-only. | =check-jellyfin= requests =/health=. |
+
+These operations appear in =dots commands=. In a built user Home, use
+=dots-home run check-guix-publish=. On a server with no Home, run the
+displayed command locally. Use =herd status guix-publish= or =herd status
+jellyfin= as root in the guest to inspect Shepherd separately.
+
+To permit clients on a particular network, declare their IPv4 addresses
+or CIDR blocks once. Here the site supplies the network and the library.
+
+#+begin_src scheme
+(use-modules (dots))
+
+(define lan '("192.0.2.0/24"))
+(site #:machines
+      (list (machine #:host "home" #:class <guest>
+                     #:applications
+                     (list (guix-publish #:access lan)
+                           (jellyfin #:library "/srv/music" #:access lan)))))
+#+end_src
+
+Replace the example network with your own. Omitting =#:access= keeps
+the service local. Providing it selects all IPv4 interfaces by default.
+Use =#:listen= for a particular address and =#:port= to change the port.
+=dots explain networking= shows the rules and =dots explain jellyfin=
+shows the image, paths, listener, permitted clients and health check.
+Dots rejects overlapping listeners. On an inherited OS the existing
+firewall must also permit the requested traffic.
+
+For a mounted library, pass =#:requires '(mount-music)= with the actual
+Shepherd provision of your mount. Open the Jellyfin web interface and
+complete first-run account setup at =http://SERVER:8096=. The source
+directory must already exist. Override the pinned image with =#:image=.
+The image must be locally available or reachable by Docker. The bundled VM runner disables networking.
+
+By default Jellyfin stores configuration under =/srv/jellyfin/config= and
+cache under =/srv/jellyfin/cache=. Override the parent with =#:state=.
+Removing the declaration leaves these directories in place. A Guix rollback
+does not restore an application's database. To back up the default
+state, stop Jellyfin with =herd stop jellyfin= on the guest, copy the
+configuration directory with ownership and modes preserved, then use
+=herd start jellyfin=. For recovery stop the service again, set the
+current directory aside and restore the saved configuration with the
+matching image. Check the server ID from =/System/Info/Public= and
+verify your libraries and accounts. Back up media separately.
+
+* Inspect and run the same operation
+
+A component can declare an action even on a headless machine. Put this
+before the user declaration and add =#:applications (list greeting)= to
+that user. The same definition can live in a sibling Guile module with
+an ordinary =use-modules= import.
+
+#+begin_src scheme
+(define-component greeting <application>
+  (packages (c) '("hello"))
+  (intents (c desktop)
+    (list (intent #:name 'greet #:description "Say hello." #:command "hello"))))
+#+end_src
+
+The Scheme record =intent= describes a command. Use =dots commands= or
+the MCP tool =commands= to list the site's commands. =dots-home commands=
+lists the built generation. Add =--json= to either CLI command for the
+session, provider, bindings, requirements, source and invocation type.
+The older =intents= listing omits native-only entries.
+
+Use =#:command= for a shell command, =#:native? #t= for an operation
+available only inside the session, or =#:unavailable= with a reason.
+Only the first can run through =dots-home run=. Two providers declaring
+the same operation in one session are an error.
+
+=dots-home run greet= executes the declaration as the logged-in user.
+For graphical sessions the runner matches =XDG_CURRENT_DESKTOP= and
+rejects missing or ambiguous matches. A headless declaration needs no
+session. Only operations declaring =#:file? #t= accept =-- FILE=. The
+runner passes the path as one argument. =#:requires= describes dependencies.
+A dry run shows the command without probing live services. Actual process
+errors propagate to the caller. Commands are trusted site code, with the
+user's ordinary permissions. This API provides no sandbox or agent grants.
+
+* Consume Dots
+
+The [[file:../.guix-channel][channel]] exposes modules under =src/=. For local development follow the
+[[file:../readme.org][README]]. A site can pin the published channel alongside its own Guix revision.
+The package =dots-cli= provides the same commands as =bin/dots=.
+
+** Harbor
+
+The independent [[https://github.com/bretfh/harbor][Harbor channel]] supplies =(harbor packages harbor)=.
+For a stock Guix site, this complete =channels.scm= selects a tested
+Harbor revision. A site with an existing channel list can add just the
+=channel= form. Harbor has no signing introduction yet.
+
+#+begin_src scheme
+(cons (channel
+       (name 'harbor)
+       (url "https://github.com/bretfh/harbor.git")
+       (branch "main")
+       (commit "385894b0b10a0fe67ec3fbb9b5d2101ef170a12d"))
+      %default-channels)
+#+end_src
+
+#+begin_src sh
+export PATH="$(guix time-machine -C channels.scm)/bin:$PATH"
+guix build harbor
+#+end_src
+
+Import =(dots desktop session harbor)= and add =(session harbor)= to
+your desktop. Use =(session niri sway harbor)= to offer all three at
+login. A separate Harbor checkout is only needed to work on Harbor itself.
+For development, =DOTS_LOAD_PATH= accepts colon-separated Guile module
+directories. The base example requires only Guix.

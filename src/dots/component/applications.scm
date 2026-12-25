@@ -1,0 +1,10 @@
+;;; Convenience import for sites selecting the optional agent integrations.
+(define-module (dots component applications)
+  #:use-module (dots component application blender)
+  #:use-module (dots component application rea)
+  #:use-module (dots component application freefall)
+  #:use-module (dots component application claude-acp)
+  #:use-module (dots component agent claude-code)
+  #:use-module (dots component agent qwen-code)
+  #:use-module (dots component agent codex)
+  #:re-export (blender-mcp rea-tools freefall claude-acp claude-code qwen-code codex))
