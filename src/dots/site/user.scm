@@ -104,9 +104,22 @@
   (and (any pair? (list applications agents models servers skills))
        (home-components applications agents models servers skills sources)))
 
-(define* (user #:key (class <user>) name dots desktop (programs #f) (config-files '())
+;; Preserve the call site for inspection while retaining a first-class
+;; procedure for apply and higher-order callers.
+(define-syntax user
+  (lambda (stx)
+    (syntax-case stx ()
+      ((_ arg ...)
+       (let* ((loc (or (syntax-source stx) '()))
+              (file (assq-ref loc 'filename))
+              (line (assq-ref loc 'line)))
+         (with-syntax ((source (datum->syntax stx (list 'user file (and line (1+ line))))))
+           #'(%user #:source 'source arg ...))))
+      (id (identifier? #'id) #'%user))))
+
+(define* (%user #:key (class <user>) name dots desktop (programs #f) (config-files '())
                (applications '()) (agents '()) (models '()) (mcp-servers '()) (skills '())
-               (packages '()) (services '()) (sources '()) #:rest args)
+               (packages '()) (services '()) source #:rest args)
   "Declare NAME. PROGRAMS pins imported directories. With a desktop and no
 explicit list, discover the same registered inputs as a files-only user."
   (check-keywords args)
@@ -126,7 +139,11 @@ explicit list, discover the same registered inputs as a files-only user."
     (unless (and (is-a? class <class>) (memq <user> (class-precedence-list class)))
       (error "expected <user> subclass" class))
     (make class #:name name #:desktop desktop #:root root
-          #:additions (user-additions applications agents models mcp-servers skills sources)
+          #:additions (user-additions applications agents models mcp-servers skills
+                                    (if source
+                                        (map (lambda (x) (cons x source))
+                                             (append applications agents models mcp-servers skills))
+                                        '()))
           #:programs programs #:config-files config-files
           #:packages packages #:services services)))
 

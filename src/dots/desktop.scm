@@ -16,6 +16,7 @@
             desktop-alternatives desktop-for-session desktop-editor-launch
             session-start open-editor terminal-exec desktop-terminal-exec
             desktop-mcp-servers desktop-skills desktop-instructions desktop-applications
+            agent-servers agent-skills agent-models
             declared-skills declared-servers
             desktop-home-files desktop-etc-files desktop-asset desktop-assets
             editor-intent desktop-intents desktop-actions desktop-autostarts desktop-pam desktop-config-files desktop-environment
@@ -105,6 +106,11 @@
       (server-inputs (append (declared-servers base) (declared-servers extra)))
       (skill-inputs (append (declared-skills base) (declared-skills extra)))
       (sources (append (desktop-sources base) (desktop-sources extra))))))))
+
+;; The renderer and the inspection tools consume these same lists.
+(define (agent-servers a d) (desktop-mcp-servers d))
+(define (agent-skills a d) (desktop-skills d))
+(define (agent-models a d) (desktop-models d))
 
 (define (desktop-source d field)
   "The most recent declaration of FIELD, retained through inheritance."

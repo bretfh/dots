@@ -49,6 +49,33 @@
   (servers (c) (list (server "editor-tools"))))
 (test-equal "component resources also work outside the application list"
   1 (length (desktop-mcp-servers (desktop (inherit default-desktop) (editor editor-tools)))))
+(define-desktop shared
+  (inherit default-desktop)
+  (session niri sway)
+  (picker fuzzel wofi)
+  (agent claude-code))
+(define-desktop custom
+  (inherit shared)
+  (session-roles '((sway (picker . wofi)))))
+(define owner
+  (user #:name "guest" #:desktop custom #:agents (list qwen-code)
+        #:mcp-servers (list (server "my-tools"))))
+(define host (machine #:host "demo" #:users (list owner)))
+(define index (explanation-index owner host))
+(define (first-topic name)
+  (vector-ref (assq-ref (explain-report index name) 'matches) 0))
+(define (source name) (assq-ref (first-topic name) 'source))
+(test-equal "agent can trace an individual server" #("claude" "qwen")
+  (assq-ref (first-topic "my-tools") 'agents))
+(test-equal "per-session override explains the selected choice" "custom"
+  (assq-ref (source "Mod4+D") 'declaration))
+(test-equal "base choice retains its source" "shared"
+  (assq-ref (source "Mod+D") 'declaration))
+(test-equal "merging user choices preserves original agent source" "shared"
+  (assq-ref (source "agent") 'declaration))
+(test-assert "added agent points to the site"
+  (string-suffix? "agents.scm" (assq-ref (source "qwen") 'file)))
+(test-equal "server and added agent have one source" (source "qwen") (source "my-tools"))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "agents")
 (exit (zero? failures))

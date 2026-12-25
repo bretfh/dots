@@ -16,6 +16,7 @@
   #:use-module (dots site)
   #:use-module (dots desktop theme base)
   #:use-module (dots component agent base)
+  #:use-module (dots component agent models)
   #:export (profile-report machines-report desktop-report component-report generic-report
             question-generics reference-markdown lineage pick-machine pick-user))
 
@@ -91,6 +92,7 @@
       (theme . ,(and=> (desktop-theme d) (compose symbol->string theme-name)))
       (applications . ,(list->vector (map component-label (desktop-applications d))))
       (profiles . ,(list->vector (map (lambda (p) (profile-report p d)) (desktop-profiles d))))
+      (models . ,(list->vector (map model-name (desktop-models d))))
       (mcp-servers . ,(list->vector (map mcp-server-name (desktop-mcp-servers d))))
       (skills . ,(list->vector (map skill-name (desktop-skills d))))
       (packages . ,(list->vector
@@ -301,10 +303,16 @@
                                   (format #f "unsupported trait ~a" (cdr plan))))))
                   (desktop-profiles d))))
              (if (null? (desktop-compositors d)) '(#f) (desktop-compositors d)))
-            (format #t "~%theme `~a`; MCP servers: ~a; skills: ~a~%"
-                    (and=> (desktop-theme d) theme-name)
-                    (string-join (map mcp-server-name (desktop-mcp-servers d)) ", ")
-                    (string-join (map skill-name (desktop-skills d)) ", "))))
+            (when (desktop-theme d)
+              (format #t "~%Theme `~a`~%" (theme-name (desktop-theme d))))
+            (for-each
+             (lambda (a)
+               (format #t "~%Agent `~a`~%~%MCP servers: ~a~%~%Skills: ~a~%~%Models: ~a~%"
+                       (component-name a)
+                       (string-join (map mcp-server-name (agent-servers a d)) ", ")
+                       (string-join (map skill-name (agent-skills a d)) ", ")
+                       (string-join (map model-name (agent-models a d)) ", ")))
+             (desktop-agents d))))
          desktops)
         (format #t "~%## Questions~%~%")
         (format #t "Component questions live in `(dots component)`. `session-start` and `open-editor` in `(dots desktop)` dispatch on both participants.~%~%")
