@@ -5,7 +5,7 @@
   #:use-module (ice-9 match)
   #:use-module (srfi srfi-1)
   #:use-module (json)
-  #:export (command-report intent-report explain-report help-cards run-dots))
+  #:export (command-plan command-report intent-report explain-report help-cards run-dots))
 
 (define (items t key)
   (vector->list (or (assq-ref t key) #())))
@@ -121,7 +121,9 @@
   (many "Requires" 'requires)
   (many "Keys" 'bindings)
   (row "Unavailable" (get 'unavailable))
-  (when (get 'file) (row "Argument" "Optional file path"))
+  (when (get 'argument)
+    (row "Argument" (if (get 'file) "Optional file path" (get 'argument)))
+    (many "Choices" 'choices))
   (row "Profile" (get 'target))
   (for-each (lambda (s)
               (row (assq-ref s 'session)
@@ -215,32 +217,43 @@ Keep the strings on separate lines so Scheme and CL read the same escapes."
                  (remove (lambda (i) (equal? "native-only" (assq-ref i 'invocation)))
                          (command-entries index))))))
 
-(define (run-intent index name file dry?)
-  ;; Never infer a session from the first installed compositor.
-  (define desktops (string-split (or (getenv "XDG_CURRENT_DESKTOP") "") #\:))
+(define (command-plan index name value session)
+  "Validate a request using only the snapshot. Return the entry and its argument.
+A string result is a refusal. This function never probes or executes a service."
+  (define desktops (string-split (or session "") #\:))
   (define (matches? i)
     (let ((xdg (assq-ref i 'xdg)))
       (and (equal? (assq-ref i 'name) name)
            (or (not xdg) (member xdg desktops string-ci=?)))))
-  (define (fail reason)
-    (format (current-error-port) "~a: ~a~%" name reason) 1)
   (match (filter matches? (command-entries index))
-    (() (fail "no such command for this session (check XDG_CURRENT_DESKTOP)"))
+    (() "no such command for this session (check XDG_CURRENT_DESKTOP)")
     ((i)
-     (cond ((assq-ref i 'unavailable) => fail)
-           ((and file (or (not (assq-ref i 'file)) (string-null? file)))
-            (fail "unexpected or empty file argument"))
-           (dry? (show i name #t) (row "File" file) 0)
-           (else
-            ;; The command is fixed by the Home generation. A path is data:
-            ;; pass it as a positional argument, never as shell source.
-            (let ((command (assq-ref i 'command)))
-              (if file
-                  (execl "/bin/sh" "sh" "-c" (string-append command " \"$1\"")
-                         name (if (absolute-file-name? file) file
-                                  (string-append (getcwd) "/" file)))
-                  (execl "/bin/sh" "sh" "-c" command name))))))
-    (_ (fail "ambiguous session"))))
+     (let ((choices (items i 'choices)))
+       (cond ((assq-ref i 'unavailable))
+             ((and value (or (not (string? value)) (string-null? value)
+                             (string-index value #\nul))) "invalid argument")
+             ((pair? choices)
+              (if (member value choices)
+                  (cons i (string-append (assq-ref i 'prefix) value))
+                  (string-append "choose " (assq-ref i 'argument) " from "
+                                 (string-join choices ", "))))
+             ((and value (not (assq-ref i 'file))) "unexpected argument")
+             (else (cons i value)))))
+    (_ "ambiguous session")))
+
+(define (run-intent index name value dry?)
+  (match (command-plan index name value (getenv "XDG_CURRENT_DESKTOP"))
+    ((? string? reason)
+     (format (current-error-port) "~a: ~a~%" name reason) 1)
+    ((i . arg)
+     (let* ((file? (assq-ref i 'file))
+            (command (assq-ref i 'command)))
+       (cond (dry? (show i name #t) (row (if file? "File" "Value") value) 0)
+             ;; Site commands are trusted. Caller-supplied values stay positional.
+             (arg (execl "/bin/sh" "sh" "-c" (string-append command " \"$1\"") name
+                         (if (and file? (not (absolute-file-name? arg)))
+                             (string-append (getcwd) "/" arg) arg)))
+             (else (execl "/bin/sh" "sh" "-c" command name)))))))
 
 (define (run-dots index args context)
   (match args
@@ -272,7 +285,7 @@ Keep the strings on separate lines so Scheme and CL read the same escapes."
     ((or () ("--help") ("help") ("explain"))
      (help index)
      (when (string=? context "home")
-       (display "Run with this Home's command using run [--dry-run] NAME [-- FILE]\n"))
+       (display "Run with this Home's command using run [--dry-run] NAME [-- VALUE]\n"))
      0)
     (((and verb (or "explain" "why" "describe")) query)
      (let* ((report (explain-report index query #:packages-only? (string=? verb "why")))

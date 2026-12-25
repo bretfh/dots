@@ -9,13 +9,14 @@
   #:use-module (gnu home services)
   #:use-module (gnu home services shepherd)
   #:use-module (dots component)
+  #:use-module (dots component intent)
   #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots desktop)
   #:use-module (ice-9 regex)
   #:export (profile profile? profile-name profile-traits profile-remaps
             remap remap? remap-name remap-vendor remap-product remap-device remap-keys
             profile-effect profile-effect? profile-plan profile-plans profile-resolution session-profile-plans
-            profile-services profile-udev-rules))
+            profile-services profile-udev-rules profile-command))
 
 (define-record-type* <profile> profile make-profile
   profile?
@@ -161,6 +162,13 @@
     (unless (= (length names) (length (delete-duplicates names)))
       (error "duplicate or reserved profile name" names))
     plans))
+
+(define (profile-command d)
+  "Offer exactly the profiles supported in this session, plus default."
+  (and (pair? (desktop-profiles d))
+       (intent #:name 'switch-profile #:description "Switch the current session profile."
+               #:command "dots-profile" #:argument 'profile
+               #:choices (map car (filter list? (checked-plans d profile-resolution))))))
 
 (define (profile-plans d) (checked-plans d profile-plan))
 

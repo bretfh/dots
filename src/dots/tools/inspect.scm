@@ -171,36 +171,48 @@
 (define (intent-topic provider i source session xdg bindings)
   ;; A built-in action can exist without an external entry point.
   `((kind . "intent") (name . ,(label (intent-name i)))
-    (provider . ,(program provider)) (source . ,source)
+    (provider . ,(if (string? provider) provider (program provider))) (source . ,source)
     (invocation . ,(cond ((intent-native? i) "native-only")
                          ((intent-unavailable i) "unavailable")
                          (else "shell")))
     (program . ,session) (xdg . ,xdg)
     (description . ,(intent-description i))
+    (argument . ,(and=> (intent-argument i) label))
+    (choices . ,(names (intent-choices i))) (prefix . ,(intent-prefix i))
     (requires . ,(names (intent-requires i))) (file . ,(intent-file? i))
     (unavailable . ,(intent-unavailable i)) (command . ,(intent-command i))
     (bindings . ,(names bindings))))
 
 (define (intent-topics d)
   (append-map
-   (lambda (s)
-     (let* ((view (if s (desktop-for-session d s) d))
-            (bindings (if s (component-uses s view) '())))
-       (map
+   (lambda (session)
+     (let* ((view (if session (desktop-for-session d session) d))
+            (bindings (if session (component-uses session view) '()))
+            (commands (desktop-intents view))
+            (profile (profile-command view)))
+       (when (and profile (any (lambda (x) (eq? (intent-name (cdr x)) (intent-name profile))) commands))
+         (error "duplicate intent in session" (intent-name profile)))
+       (filter-map
         (match-lambda
           ((provider . i)
-           (let* ((role (find (lambda (entry) (eq? (cdr entry) provider))
+           (let* ((global? (eq? (intent-scope i) 'home))
+                  (s (and (not global?) session))
+                  (role (find (lambda (entry) (eq? (cdr entry) provider))
                               (desktop-providers view)))
+                  (source (cond ((string? provider) (origin d 'profiles))
+                                ((eq? 'local-models (component-name provider)) (origin d 'models))
+                                (else (selection-source view (and role (car role)) provider))))
                   (command (intent-command i)))
-             (intent-topic provider i
-               (selection-source view (and role (car role)) provider) (and s (program s)) (and s (component-xdg-name s))
-               (filter-map
-                (match-lambda
-                  ((key location action)
-                   (and role (eq? (car role) key)
-                        command (equal? command action) location)))
-                bindings)))))
-        (desktop-intents view))))
+             (and (or (not global?) (eq? session (desktop-session d)))
+                  (intent-topic provider i source (and s (program s))
+                                (and s (component-xdg-name s))
+                    (filter-map
+                     (match-lambda
+                       ((key location action)
+                        (and role (eq? (car role) key)
+                             command (equal? command action) location)))
+                     bindings))))))
+        (if profile (cons (cons "dots-profile" profile) commands) commands))))
    (if (desktop-session d) (desktop-compositors d) '(#f))))
 
 (define (desktop-topics d sessions)

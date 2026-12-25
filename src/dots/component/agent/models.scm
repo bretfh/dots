@@ -1,6 +1,7 @@
 (define-module (dots component agent models)
   #:use-module (guix records)
   #:use-module (dots component)
+  #:use-module (dots component intent)
   #:use-module (oop goops)
   #:use-module (dots build resolution)
   #:use-module (guix gexp)
@@ -57,6 +58,13 @@
   (description (c) "Local models started on demand by Shepherd.")
   (launch (c) #f)
   (packages (c) '("llama-cpp"))
+  (intents (c context)
+    (map (lambda (action)
+           (intent #:name (string->symbol (string-append action "-model"))
+                   #:description (string-append (string-capitalize action) " a local model via Shepherd.")
+                   #:command (string-append "herd " action) #:scope 'home
+                   #:argument 'model #:prefix "model-" #:choices (map model-name (instances c))))
+         '("start" "stop")))
   (services (c context)
     (list (simple-service 'dots-models home-shepherd-service-type
                           (map model-shepherd-service (instances c))))))

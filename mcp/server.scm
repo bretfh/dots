@@ -207,6 +207,11 @@
     ("commands"
      "Commands, bindings and availability by session. Inspection only."
      ,(apply props where))
+    ("plan-command"
+     "Validate a command and optional argument for a session without running it."
+     ,(required (apply props (append where '(("name" "string" "command name")
+                                            ("session" "string" "XDG session name")
+                                            ("value" "string" "file or declared choice")))) "name"))
     ("intents"
      "List the selected user's operations by session in the checkout. Does not run them."
      ,(apply props where))
@@ -242,7 +247,7 @@
 
 (define (call name args)
   (match name
-    ((or "machines" "desktop" "component" "question" "explain" "commands" "intents") (query name args))
+    ((or "machines" "desktop" "component" "question" "explain" "commands" "intents" "plan-command") (query name args))
     ("build" (build args))
     ("diff" (diff args))
     ("try" (try args))

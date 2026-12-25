@@ -41,7 +41,8 @@
   #:use-module (dots desktop picker wofi)
   #:export (server-examples)
   #:re-export (guix-publish jellyfin default-desktop wofi intent intent? intent-name intent-description intent-command
-               intent-requires intent-file? intent-unavailable intent-native? component-intents desktop-intents
+               intent-requires intent-file? intent-unavailable intent-native? intent-argument intent-choices intent-prefix intent-scope
+               component-intents desktop-intents
                ef-dream niri sway <sway> waybar <waybar> eww <eww> eww-style <swaybg> fuzzel mako gtk gtklock swaybg
                swayidle <swayidle> alacritty wezterm <wezterm> emacs vanilla-emacs <emacs> vim bash fish zsh
                keyboard profile remap profile-effect model mcp-server skill
