@@ -9,8 +9,9 @@ files that work together.
 
 * A desktop in one file
 
-Here’s a complete =site.scm= for Ada’s laptop. She can choose Niri or
-Sway at login. Both share her editor and terminal shortcuts.
+This =site.scm= defines a machine called =demo= with one account,
+=guest=. You can log in with Niri or Sway and use the same shortcuts
+to open your editor and terminal.
 
 #+begin_src scheme
 (use-modules (dots))
@@ -20,26 +21,27 @@ Sway at login. Both share her editor and terminal shortcuts.
   (session niri sway)
   (editor emacs))
 
-(define ada (user #:name "ada" #:desktop desk))
-(define laptop (machine #:host "laptop" #:users (list ada)))
+(define guest (user #:name "guest" #:desktop desk))
+(define demo (machine #:host "demo" #:users (list guest)))
 
-(site #:machines (list laptop))
+(site #:machines (list demo))
 #+end_src
 
 * Try it in a VM
 
-Save the example as =~/mydots/site.scm=. With Guix installed, run
-this from the Dots checkout. Dots supplies a test operating system
-for the VM and leaves your running system alone.
+Save the file as =~/mydots/site.scm=. From the Dots checkout, run
+the following command with Guix installed.
 
 #+begin_src sh
-bin/dots build vm --site ~/mydots --host laptop --user ada --run
+bin/dots build vm --site ~/mydots --host demo --user guest --run
 #+end_src
 
-In the VM console, log in as =root= and run =passwd ada=. In the
-graphical window, choose Niri and log in as =ada=. Press =Mod+E= to
-open Emacs or =Mod+Return= to open a terminal. Here =Mod= is the
-Super key, often marked with the Windows logo.
+Dots creates the =guest= account inside the VM. At the =demo login:=
+prompt in your terminal, log in as =root= and run =passwd guest=.
+In the VM window, choose Niri and sign in as =guest= with that password.
+
+Press =Super+E= to open Emacs or =Super+Return= to open a terminal.
+Niri calls the Super key =Mod=.
 
 * Make it yours
 
