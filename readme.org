@@ -1,10 +1,10 @@
 #+title: dots
 #+options: toc:nil num:nil
 
-dots is a framework for declaring operating systems with Guix. The goal
-is to make a GNU system as easy to explore and extend as Emacs. You write
-a small Guile program describing how you want your computer to work.
-Dots turns those choices into Guix packages, services and configuration
+dots is a framework for declaring operating systems with Guix. The goal is to
+make a GNU system as easy to explore and extend as Emacs. You bring your own
+dotfiles, and write a small program describing how you want your computer to
+work. Dots turns those choices into Guix packages, services and configuration
 files that work together.
 
 * A desktop in one file
