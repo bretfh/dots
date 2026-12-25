@@ -24,5 +24,5 @@
    (desktop-services d)
    (theme-switch-services d home)
    (agent-tool-services d)
-   (model-services d)
+   (model-services (desktop-models d))
    (profile-services d)))

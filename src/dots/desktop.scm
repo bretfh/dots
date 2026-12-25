@@ -6,6 +6,8 @@
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 format)
   #:use-module (dots component intent)
+  #:use-module (dots component agent base)
+  #:use-module (dots component agent models)
   #:use-module (dots component)
   #:use-module (dots site input)
   #:export (desktop desktop? define-desktop desktop-role-specs desktop-source
@@ -141,10 +143,13 @@
   ;; Keep the effective values in the public record slots. Guile can inline
   ;; accessors in compiled clients. Inheritance always starts from the site's
   ;; inputs so replacing applications cannot retain or duplicate contributions.
-  (let ((apps (desktop-applications d)))
-    (%desktop (inherit d)
-              (mcp-servers (append (declared-servers d) (append-map component-servers apps)))
-              (skills (append (declared-skills d) (append-map component-skills apps))))))
+  (let* ((apps (desktop-applications d))
+         (servers (append (declared-servers d) (append-map component-servers apps)))
+         (resources (append (declared-skills d) (append-map component-skills apps))))
+    (validate-resources 'server servers mcp-server-name)
+    (validate-resources 'skill resources skill-name)
+    (validate-models (desktop-models d))
+    (%desktop (inherit d) (mcp-servers servers) (skills resources))))
 
 ;; The Guix spelling (editors (list emacs vim)) remains available for
 ;; computed lists. The short spelling (editor emacs vim) expands to it.

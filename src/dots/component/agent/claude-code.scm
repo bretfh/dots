@@ -55,15 +55,16 @@
          `(("claude-code/settings.json"
             ,(json-file "settings.json"
                         (json-text
-                         `((theme . ,(if (dark-color? (theme-color-or theme 'console 'bg))
-                                         "dark"
-                                         "light"))
+                         `(,@(if theme
+                                 `((theme . ,(if (dark-color? (theme-color-or theme 'console 'bg))
+                                                 "dark" "light")))
+                                 '())
                            ,@(if (null? allow)
                                  '()
                                  `((permissions (allow . ,(list->vector allow))))))))))))))
   (home-files (c desktop)
-    (append (skill-files ".claude/skills" desktop)
-            (instructions-files ".claude/CLAUDE.md" desktop))))
+    (append (skill-files ".claude/skills" (desktop-skills desktop))
+            (instructions-files ".claude/CLAUDE.md" (desktop-instructions desktop)))))
 
 (define (server-entry s)
   (cons (mcp-server-name s)

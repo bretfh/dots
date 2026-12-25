@@ -56,8 +56,8 @@
                                `((modelProviders
                                   (openai . ,(list->vector (map provider-entry models))))))))))))))
   (home-files (c desktop)
-    (append (skill-files ".qwen/skills" desktop)
-            (instructions-files ".qwen/QWEN.md" desktop))))
+    (append (skill-files ".qwen/skills" (desktop-skills desktop))
+            (instructions-files ".qwen/QWEN.md" (desktop-instructions desktop)))))
 
 (define (server-entry s)
   (cons (mcp-server-name s)

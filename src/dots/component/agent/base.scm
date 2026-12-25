@@ -1,13 +1,14 @@
 (define-module (dots component agent base)
   #:use-module (guix records)
   #:use-module (guix gexp)
-  #:use-module (dots desktop)
+  #:use-module (srfi srfi-1)
+  #:use-module (ice-9 regex)
   #:export (mcp-server mcp-server?
             mcp-server-name mcp-server-command mcp-server-args mcp-server-env
             mcp-server-approved mcp-server-readable
             mcp-server-startup-timeout mcp-server-tool-timeout
             skill skill? skill-name skill-directory
-            skill-files instructions-files json-file))
+            validate-resources skill-files instructions-files json-file))
 
 (define-record-type* <mcp-server> mcp-server make-mcp-server
   mcp-server?
@@ -25,14 +26,22 @@
   (name      skill-name)
   (directory skill-directory))
 
-(define (skill-files dir desktop)
+(define (validate-resources kind items name)
+  "Check that names are unambiguous in client settings and file paths."
+  (let ((names (map name items)))
+    (for-each (lambda (n)
+                (unless (and (string? n) (string-match "^[a-zA-Z0-9_-]+$" n))
+                  (error "invalid resource name" kind n))) names)
+    (unless (= (length names) (length (delete-duplicates names)))
+      (error "duplicate resource" kind names))))
+
+(define (skill-files dir skills)
   (map (lambda (s)
          (list (string-append dir "/" (skill-name s)) (skill-directory s)))
-       (desktop-skills desktop)))
+       skills))
 
-(define (instructions-files path desktop)
-  (let ((file (desktop-instructions desktop)))
-    (if file (list (list path file)) '())))
+(define (instructions-files path file)
+  (if file (list (list path file)) '()))
 
 (define %json-files (make-hash-table))
 

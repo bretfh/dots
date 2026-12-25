@@ -31,10 +31,11 @@
           (site #:machines (list guest)))
         s)))
 
-(define* (site-vm s #:key (host (current-hostname)) (user (getenv "DOTS_USER")))
+(define* (site-vm s #:key (host (getenv "DOTS_HOSTNAME")) (user (getenv "DOTS_USER")))
   "Build a disposable System, optionally with the selected member's Home."
   (with-resolution
-    (let* ((inventory (guest-site s host))
+    (let* ((host (machine-host-name (select-machine s #:host host)))
+           (inventory (guest-site s host))
            (m (select-machine inventory #:host host))
            (members (machine-users m))
            (login (or user (and (pair? members)

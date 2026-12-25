@@ -5,10 +5,11 @@
   #:use-module (gnu services)
   #:use-module (gnu services shepherd)
   #:use-module (gnu home services shepherd)
-  #:use-module (dots desktop)
+  #:use-module (dots component agent base)
+  #:use-module (srfi srfi-1)
   #:export (model model? model-name model-file model-port model-context
             model-gpu-layers model-description model-base-url
-            model-services))
+            validate-models model-services))
 
 (define-record-type* <model> model make-model
   model?
@@ -41,8 +42,15 @@
                                        "/model-" #$(model-name m) ".log")))
    (stop #~(make-kill-destructor))))
 
-(define (model-services d)
-  (if (null? (desktop-models d))
+(define (validate-models models)
+  (validate-resources 'model models model-name)
+  (let ((ports (map model-port models)))
+    (unless (and (every (lambda (p) (and (exact-integer? p) (<= 1 p 65535))) ports)
+                 (= (length ports) (length (delete-duplicates ports))))
+      (error "model ports must be distinct and in 1..65535" ports))))
+
+(define (model-services models)
+  (if (null? models)
       '()
       (list (simple-service 'dots-models home-shepherd-service-type
-                            (map model-shepherd-service (desktop-models d))))))
+                            (map model-shepherd-service models)))))

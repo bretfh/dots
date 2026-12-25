@@ -23,7 +23,7 @@
                          (site-load-dirs)))
                    " reconfigure -e " (shell-word (site-expression
                                                      (if (string=? entry "home")
-                                                         'update-home 'system)))
+                                                         'update-home 'update-system)))
                    " \"$@\""))
   `(("update-home"
      . ,(reported (command "" "home")

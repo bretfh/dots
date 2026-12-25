@@ -7,10 +7,13 @@
   #:use-module (dots config toml)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
-  #:export (<codex> codex))
+  #:export (<codex> codex system-codex))
 
 (define-component codex <agent>
-  (description (c) "Codex uses shared server and model settings in /etc/codex/config.toml and per-user skills.")
+  #:slots ((shared? #:init-keyword #:shared? #:init-value #f #:getter shared?))
+  (description (c)
+    (if (shared? c) "Use the machine's shared Codex configuration."
+        "Configure Codex servers and models for this user."))
   (packages (c) (list (module-ref (resolve-interface '(dots packages www chatgpt)) 'chatgpt)))
   (usage (c desktop)
     #~(lambda (days)
@@ -44,19 +47,22 @@
                            `((used . ,(ref limit "used_percent"))
                              (window-minutes . ,(ref limit "window_minutes"))
                              (resets-at . ,(ref limit "resets_at")))))))))
-  (etc-files (c desktop)
-    (let ((servers (desktop-mcp-servers desktop))
-          (models (desktop-models desktop)))
-      (if (and (null? servers) (null? models))
-          '()
-          `(("codex/config.toml"
-             ,(apply mixed-text-file "config.toml"
-                     (append (toml-text (append (append-map server-tables servers)
-                                                (append-map model-tables models)))
-                             '("\n"))))))))
-  (home-files (c desktop)
-    (append (skill-files ".agents/skills" desktop)
-            (instructions-files ".codex/AGENTS.md" desktop))))
+  (etc-files (c d)
+    (if (shared? c) (settings "codex/config.toml" d) '()))
+  (home-files (c d)
+    (append (if (shared? c) '() (settings ".codex/config.toml" d))
+            (skill-files ".agents/skills" (desktop-skills d))
+            (instructions-files ".codex/AGENTS.md" (desktop-instructions d)))))
+
+;; Explicit opt-in for sites which already own a mutable ~/.codex/config.toml.
+(define system-codex (make <codex> #:shared? #t))
+
+(define (settings path d)
+  (let ((tables (append (append-map server-tables (desktop-mcp-servers d))
+                        (append-map model-tables (desktop-models d)))))
+    (if (null? tables) '()
+        (list (list path (apply mixed-text-file "config.toml"
+                               (append (toml-text tables) '("\n"))))))))
 
 (define (server-tables s)
   (let ((table (string-append "mcp_servers." (mcp-server-name s))))

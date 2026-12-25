@@ -28,16 +28,11 @@
                     (class-precedence-list (class-of x))))))
 
 (define (pick-machine machines host)
-  ;; Inspection can run off-host. Never substitute for an explicit selector.
-  (cond (host (select-machine machines #:host host))
-        ((and (not (getenv "DOTS_HOSTNAME")) (= 1 (length machines))) (car machines))
-        (else (select-machine machines))))
+  (select-machine machines #:host (or host (getenv "DOTS_HOSTNAME"))))
 
 (define (pick-user m name)
-  (if (and (not name) (not (getenv "DOTS_USER")) (= 1 (length (machine-users m))))
-      (car (machine-users m))
-      (select-user (list m) #:host (machine-host-name m)
-                   #:user (or name (getenv "DOTS_USER") (getenv "USER")))))
+  (select-user (list m) #:host (machine-host-name m)
+               #:user (or name (getenv "DOTS_USER"))))
 
 (define (pick-desktop machines host user)
   (let* ((m (pick-machine machines host))
@@ -240,7 +235,7 @@
 (define (desktops-of machines)
   (append-map (lambda (m)
                 (filter-map (lambda (u)
-                              (let ((d (user-desktop u m)))
+                              (let ((d (user-components u m)))
                                 (and d (list m u d))))
                             (machine-users m)))
               machines))
@@ -307,7 +302,7 @@
                   (desktop-profiles d))))
              (if (null? (desktop-compositors d)) '(#f) (desktop-compositors d)))
             (format #t "~%theme `~a`; MCP servers: ~a; skills: ~a~%"
-                    (theme-name (desktop-theme d))
+                    (and=> (desktop-theme d) theme-name)
                     (string-join (map mcp-server-name (desktop-mcp-servers d)) ", ")
                     (string-join (map skill-name (desktop-skills d)) ", "))))
          desktops)

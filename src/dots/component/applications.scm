@@ -7,4 +7,4 @@
   #:use-module (dots component agent claude-code)
   #:use-module (dots component agent qwen-code)
   #:use-module (dots component agent codex)
-  #:re-export (blender-mcp rea-tools freefall claude-acp claude-code qwen-code codex))
+  #:re-export (blender-mcp rea-tools freefall claude-acp claude-code qwen-code codex system-codex))

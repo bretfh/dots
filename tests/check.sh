@@ -8,7 +8,7 @@ case "$*" in
   *) echo 'usage: sh tests/check.sh [--build]' >&2; exit 2 ;;
 esac
 guix repl -L "$PWD/src" tests/modules.scm
-for suite in site desktop profile; do
+for suite in site desktop profile agents; do
   guix repl -L "$PWD/src" "tests/$suite.scm"
 done
 DOTS_SITE="$PWD/examples" DOTS_HOSTNAME=laptop DOTS_USER=ada \
