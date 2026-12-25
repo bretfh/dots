@@ -7,7 +7,7 @@ description: How a dots machine is declared and how a change to it gets applied 
 
 Dots is a Guix framework written in Guile with GOOPS. Each site supplies its own machines, accounts, policies and optional channels. Everything about a machine is declared, and a change is a new generation that the user applies and can roll back. The checkout is usually `~/dots`.
 
-Three files sit beside this one:
+Use these sources to check the site:
 - `reference.md` is rendered from the configuration at every home build. It lists the machines, each desktop's roles, and every question with the classes that answer it. Read it instead of guessing.
 - `notes.md`, when it exists, is the user's own: their conventions, machines and habits. It overrides anything general here.
 - The `dots` MCP server reads the checkout, including uncommitted edits. Use `explain` with a role, package, profile, class or configuration path to trace a choice and its source. The installed `dots-home explain NAME` reads the home generation's snapshot. From the checkout, `bin/dots explain NAME` reads current declarations.
@@ -83,8 +83,9 @@ The baseline desktop supplies a built-in Emacs welcome through the Guix profile.
 
 ## Agents
 
-- Agents are the `agents` role; the head is the default (`Mod+A` in niri). Every agent reads the desktop's `mcp-servers`, `skills`, `instructions` and `models`, and renders them in its own format.
+- Use `#:agents (list claude-code) #:agent-tools (site-tools)` on a user with or without a desktop. The first agent is the default for desktop shortcuts. Select a subset with `(agent qwen-code #:servers '() #:skills '() #:models '("small"))`. The adapters render the supported resources selected for each client. These choices configure clients and confer no isolation.
+- Ask `explain` about a model, skill or server by name to check which clients use it. Use `plan-command` with name, value and session to validate a request. Only the local `dots-home run NAME -- VALUE` runs the command.
 - A new server is an `mcp-server` value, never hand-written JSON. A new agent is a `define-component` on `<agent>` that answers `config-files`/`home-files`/`etc-files`, plus `usage` (reading its own local logs) and `ask` (how to start it with a prompt).
 - `dots-agents [DAYS]` prints sessions, tokens and limits per agent, and writes `$XDG_STATE_HOME/dots/agents.lisp`.
 - A `model` record becomes a `model-NAME` shepherd service running llama-server (`herd start model-NAME`), and a provider entry for the agents that take one.
-- Crashes: the kernel pipes every core to `/etc/dots/crash-handler`. It keeps the core under `/var/lib/dots/crashes/UID` and raises an Activity record. `dots-crash` lists the crashes; `dots-crash ID` hands one to the default agent with the `diagnose-crash` skill.
+- On systems with crash capture enabled the kernel pipes every core to `/etc/dots/crash-handler`. It keeps the core under `/var/lib/dots/crashes/UID` and raises an Activity record. `dots-crash` lists the crashes; `dots-crash ID` hands one to the default agent with the `diagnose-crash` skill.

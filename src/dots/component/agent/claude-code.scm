@@ -43,7 +43,7 @@
           `((sessions . ,(hash-count (const #t) sessions)) (input . ,input)
             (output . ,output) (models . ,models) (limit . #f)))))
   (config-files (c desktop)
-    (let ((servers (desktop-mcp-servers desktop)))
+    (let ((servers (agent-servers c desktop)))
       (append
        (if (null? servers)
            '()
@@ -63,8 +63,8 @@
                                  '()
                                  `((permissions (allow . ,(list->vector allow))))))))))))))
   (home-files (c desktop)
-    (append (skill-files ".claude/skills" (desktop-skills desktop))
-            (instructions-files ".claude/CLAUDE.md" (desktop-instructions desktop)))))
+    (append (skill-files ".claude/skills" (agent-skills c desktop))
+            (instructions-files ".claude/CLAUDE.md" (agent-instructions c desktop)))))
 
 (define (server-entry s)
   (cons (mcp-server-name s)
@@ -81,3 +81,9 @@
                (mcp-server-approved s))
           (map (lambda (path) (string-append "Read(/" path "/**)"))
                (mcp-server-readable s))))
+
+;; This adapter generates no model-provider settings.
+(define-method (agent-models (a <claude-code>) d)
+  (when (pair? (agent-model-names a))
+    (error "Claude Code does not accept local model providers" (agent-model-names a)))
+  '())

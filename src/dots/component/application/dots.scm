@@ -1,6 +1,8 @@
 ;;; Opt-in desktop and update integration for sites.
 (define-module (dots component application dots)
   #:use-module (dots site)
+  #:use-module (dots component)
+  #:use-module (dots packages sysutils dots-cli)
   #:use-module (dots tools activity)
   #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots desktop)
@@ -9,7 +11,7 @@
   #:use-module (dots site services crash)
   #:re-export (crash-skill project-store-skill)
   #:use-module (guix gexp)
-  #:export (site-update-scripts with-site-tools))
+  #:export (site-update-scripts with-site-tools site-tools))
 
 (define* (site-update-scripts #:key (root (site-root)))
   "Create update-home and update-system commands bound to this site."
@@ -38,6 +40,21 @@
                   #:done "The new system generation is active."
                   #:safe "The running system is unchanged."))))
 
+(define-component site-cli <application>
+  (packages (c) (list dots-cli))
+  (launch (c) "dots"))
+
+(define* (site-tools #:key (root (site-root)) notes (skills '()) (servers '()))
+  "Attach the CLI, site MCP server, instructions and machine reference to a user.
+Capture the site directory while loading site.scm, before selecting a machine."
+  (unless root (error "site-tools needs a site directory"))
+  (lambda (base machine)
+    (unless (and base (pair? (desktop-agents base)))
+      (error "site-tools requires at least one agent"))
+    (with-site-tools
+     (desktop (inherit base) (applications (cons site-cli (desktop-applications base))))
+     #:root root #:machines (list machine) #:notes notes #:skills skills #:servers servers)))
+
 (define* (with-site-tools d #:key root machines notes (skills '()) (servers '()))
   "Extend D with inspection of ROOT, the site's notes and optional extra tools."
   (let ((framework (framework-root)))
@@ -45,7 +62,12 @@
      (inherit d)
      (skills (cons (dots-skill machines #:notes (and notes (local-file notes)))
                    (append skills (declared-skills d))))
-     (instructions (dots-instructions root #:framework framework))
+     (instructions
+      (lambda (client home)
+        (let ((selected (agent-skills client home)))
+          (and (member "dots" (map skill-name selected))
+               (member "dots" (map mcp-server-name (agent-servers client home)))
+               (dots-instructions root #:framework framework #:skills selected)))))
      (mcp-servers
       (append (declared-servers d)
               (list (dots-server framework #:site root
@@ -61,4 +83,4 @@
    (args (append (list "repl" "--" (string-append root "/mcp/server.scm")
                        root "--site" site)
                  load-dirs))
-   (approved '("machines" "desktop" "component" "question" "build" "diff" "generations"))))
+   (approved '("machines" "desktop" "component" "question" "explain" "commands" "plan-command" "build" "diff" "generations"))))

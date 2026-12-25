@@ -57,6 +57,27 @@ Emacs. Change =(editor emacs)= to =(editor vim)= in =site.scm= and
 run the VM command again. Now =Mod+E= opens Vim in Alacritty.
 Dots writes the bindings for both desktops.
 
+* Give an agent the same map
+
+To let Claude Code look up that shortcut, replace the =guest= definition
+in the example. This works without a desktop too.
+
+#+begin_src scheme
+(define guest
+  (user #:name "guest" #:desktop desk
+        #:agents (list claude-code)
+        #:agent-tools (site-tools)))
+#+end_src
+
+Dots installs a skill, a reference for this machine and an MCP server
+that reads your site. Ask “What opens my editor, and where did I choose
+it?” The agent can check a proposed edit by building Home and comparing
+it with the installed generation. You decide when to switch.
+
+See [[file:examples/agents/site.scm][two agents sharing a login]] for a local model and different tools per agent.
+
+* More to try
+
 - [[file:doc/framework.org][Bring your dotfiles]] or start fresh with =bin/dots init=.
 - [[file:doc/guide.org][Extend the desktop]] with your own Guile components.
 - [[file:examples/server/site.scm][Run a server]] or use =bin/dots applications= to see what’s available.

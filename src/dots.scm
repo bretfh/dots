@@ -33,6 +33,10 @@
   #:use-module (dots component shell zsh)
   #:use-module (dots component agent models)
   #:use-module (dots component agent base)
+  #:use-module (dots component agent claude-code)
+  #:use-module (dots component agent qwen-code)
+  #:use-module (dots component agent codex)
+  #:use-module (dots component application dots)
   #:use-module (oop goops)
   #:use-module ((dots site services hardening) #:select ((open . allow-port)))
   #:use-module (dots component application guix-publish)
@@ -46,6 +50,9 @@
                ef-dream niri sway <sway> waybar <waybar> eww <eww> eww-style <swaybg> fuzzel mako gtk gtklock swaybg
                swayidle <swayidle> alacritty wezterm <wezterm> emacs vanilla-emacs <emacs> vim bash fish zsh
                keyboard profile remap profile-effect model mcp-server skill
+               agent claude-code qwen-code codex system-codex site-tools
+               with-site-tools site-update-scripts project-store-skill crash-skill
+               agent-servers agent-models agent-skills
                environment environment-scripts allow-port package-group crash-capture-services
                machine-timezone machine-keyboard machine-firewall machine-ssh machine-address
                machine-file-systems machine-swap-devices machine-package-groups

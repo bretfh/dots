@@ -40,8 +40,8 @@
           `((sessions . ,(hash-count (const #t) sessions)) (input . ,input)
             (output . ,output) (models . ,models) (limit . #f)))))
   (config-files (c desktop)
-    (let ((servers (desktop-mcp-servers desktop))
-          (models (desktop-models desktop)))
+    (let ((servers (agent-servers c desktop))
+          (models (agent-models c desktop)))
       (if (and (null? servers) (null? models))
           '()
           `(("qwen-code/settings.json"
@@ -56,8 +56,8 @@
                                `((modelProviders
                                   (openai . ,(list->vector (map provider-entry models))))))))))))))
   (home-files (c desktop)
-    (append (skill-files ".qwen/skills" (desktop-skills desktop))
-            (instructions-files ".qwen/QWEN.md" (desktop-instructions desktop)))))
+    (append (skill-files ".qwen/skills" (agent-skills c desktop))
+            (instructions-files ".qwen/QWEN.md" (agent-instructions c desktop)))))
 
 (define (server-entry s)
   (cons (mcp-server-name s)

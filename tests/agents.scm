@@ -98,6 +98,34 @@
 (test-error "duplicate choices refused" #t
   (intent #:name 'demo #:description "Demo" #:command "hello" #:argument 'key
           #:choices '("same" "same")))
+(define limited (agent qwen-code #:servers '() #:skills '() #:models '("small")))
+(define managed
+  (user #:name "guest" #:agents (list claude-code limited)
+        #:agent-tools (site-tools #:root (getcwd)) #:models (list local)))
+(define test-host (select-machine (inventory managed)))
+(define result (user-components managed test-host))
+(test-assert "tools do not create a graphical session" (not (desktop? result)))
+(test-equal "assignment leaves the shared component intact"
+  1 (length (agent-servers qwen-code result)))
+(test-assert "excluded server, skill and instructions are absent"
+  (and (null? (agent-servers limited result)) (null? (agent-skills limited result))
+       (not (agent-instructions limited result))
+       (not (assoc ".qwen/QWEN.md" (desktop-home-files result)))))
+(test-assert "assigned skills and instructions installed"
+  (and (assoc ".claude/skills/dots" (desktop-home-files result))
+       (assoc ".claude/CLAUDE.md" (desktop-home-files result))))
+(test-equal "Claude has no local provider" '() (agent-models claude-code result))
+(test-equal "selected model reaches Qwen" (list local) (agent-models limited result))
+(test-equal "explanation agrees with the configured client" #("qwen")
+  (assq-ref (vector-ref (assq-ref (explain-report (explanation-index managed test-host) "small")
+                                  'matches) 0) 'agents))
+(test-error "duplicate requested resource" #t (agent codex #:servers '("srv" "srv")))
+(test-error "unsupported provider" #t
+  (agent-models (agent claude-code #:models '("small")) result))
+(test-error "missing server fails at composition" #t
+  (select-home (inventory (worker "guest" (agent codex #:servers '("missing"))))))
+(test-error "tools without a client" #t
+  (select-home (inventory (user #:name "guest" #:agent-tools (site-tools #:root (getcwd))))))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "agents")
 (exit (zero? failures))

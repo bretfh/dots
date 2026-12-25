@@ -31,7 +31,8 @@
   #:export (define-component
             <component> <application> <system-application> <session> <desktop-environment> <compositor> <bar> <picker> <terminal> <editor>
             <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>
-            component-name component-access action-command))
+            component-name component-access action-command
+            agent agent-server-names agent-skill-names agent-model-names))
 
 ;;; the component classes: one root, one class per role of <desktop>
 
@@ -53,7 +54,25 @@
 (define-class <idle>       (<component>))   ; swayidle
 (define-class <wallpaper>  (<component>))   ; swaybg
 (define-class <toolkit>    (<component>))   ; gtk -- skins apps, runs nothing
-(define-class <agent>      (<component>))
+(define-class <agent> (<component>)
+  (servers #:init-value #f #:getter agent-server-names)
+  (skills #:init-value #f #:getter agent-skill-names)
+  (models #:init-value #f #:getter agent-model-names))
+
+(define* (agent client #:key servers skills models)
+  "Restrict a copy of CLIENT to the named resources. Omit a list to share
+the site's selections. An empty list opts out of that category."
+  (unless (is-a? client <agent>) (error "expected an agent" client))
+  (let ((result (shallow-clone client)))
+    (for-each
+     (lambda (key values)
+       (when values
+         (unless (and (list? values) (every string? values)
+                      (= (length values) (length (delete-duplicates values))))
+           (error "expected distinct resource names" key values))
+         (slot-set! result key values)))
+     '(servers skills models) (list servers skills models))
+    result))
 
 
 ;;; the questions. One generic each, each with a default, so adding a question

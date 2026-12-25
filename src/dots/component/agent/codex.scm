@@ -14,7 +14,11 @@
   (description (c)
     (if (shared? c) "Use the machine's shared Codex configuration."
         "Configure Codex servers and models for this user."))
-  (packages (c) (list (module-ref (resolve-interface '(dots packages www chatgpt)) 'chatgpt)))
+  (packages (c)
+    (if (shared? c)
+        (list (or (module-ref (resolve-interface '(dots packages www chatgpt)) 'chatgpt)
+                  (error "system-codex requires Nonguix for the desktop application")))
+        '("codex")))
   (usage (c desktop)
     #~(lambda (days)
         (let ((since (iso-since days)) (sessions 0) (input 0) (output 0)
@@ -48,18 +52,18 @@
                              (window-minutes . ,(ref limit "window_minutes"))
                              (resets-at . ,(ref limit "resets_at")))))))))
   (etc-files (c d)
-    (if (shared? c) (settings "codex/config.toml" d) '()))
+    (if (shared? c) (settings c "codex/config.toml" d) '()))
   (home-files (c d)
-    (append (if (shared? c) '() (settings ".codex/config.toml" d))
-            (skill-files ".agents/skills" (desktop-skills d))
-            (instructions-files ".codex/AGENTS.md" (desktop-instructions d)))))
+    (append (if (shared? c) '() (settings c ".codex/config.toml" d))
+            (skill-files ".agents/skills" (agent-skills c d))
+            (instructions-files ".codex/AGENTS.md" (agent-instructions c d)))))
 
 ;; Explicit opt-in for sites which already own a mutable ~/.codex/config.toml.
 (define system-codex (make <codex> #:shared? #t))
 
-(define (settings path d)
-  (let ((tables (append (append-map server-tables (desktop-mcp-servers d))
-                        (append-map model-tables (desktop-models d)))))
+(define (settings c path d)
+  (let ((tables (append (append-map server-tables (agent-servers c d))
+                        (append-map model-tables (agent-models c d)))))
     (if (null? tables) '()
         (list (list path (apply mixed-text-file "config.toml"
                                (append (toml-text tables) '("\n"))))))))

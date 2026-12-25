@@ -21,23 +21,21 @@
    (name "project-store")
    (directory (local-file "../../../../skills/project-store" #:recursive? #t))))
 
-(define* (dots-instructions root #:key framework)
+(define* (dots-instructions root #:key framework (skills '()))
   (plain-file
    "AGENTS.md"
    (string-append
     "# This computer\n\n"
-    "The site at " root " declares this machine and home. "
-    "The shared dots framework (Guix, Guile and GOOPS) is at " framework
-    ". For how anything here is set up, or a change to it (packages, services, "
-    "desktop, agents, themes, models), read the dots skill and ask the dots MCP server "
-    "rather than guessing from files under ~/.config: those are built from " root
-    " and read-only.\n\n"
-    "Keep personal changes in " root " and reusable framework changes in "
-    framework ". Check with the dots `build` and `diff` tools. "
-    "The user applies it.\n\n"
-    "Use the project-store skill to record retained generated artifacts and "
-    "report project disk usage. Before cleanup, show exact paths or a manifest, "
-    "the command and expected impact. Only delete within the authorized scope.\n\n"
-    "`dots-crash` lists programs that crashed here; `dots-crash ID` opens one with the "
-    "diagnose-crash skill. `dots-theme` lists and switches themes; `dots-profile` lists and switches profiles (gaming and the like). `dots-agents` reports "
-    "each agent's sessions and tokens.\n")))
+    "The Guix site at " root " declares this machine and Home. "
+    "The Dots framework is at " framework ". "
+    "Read the dots skill and ask the dots MCP server about the declarations. "
+    "Use commands and explain to identify the provider and source. "
+    "Use dots-home to check the installed generation.\n\n"
+    "Edit personal choices in " root ". "
+    "Check with the dots build and diff tools. The user applies changes.\n"
+    (if (member "project-store" (map skill-name skills))
+        "\nUse the project-store skill to record retained artifacts and report disk usage. Show paths, command and impact before cleanup.\n"
+        "")
+    (if (member "diagnose-crash" (map skill-name skills))
+        "\nUse dots-crash to list crashes and dots-crash ID to diagnose one.\n"
+        ""))))

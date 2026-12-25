@@ -16,7 +16,7 @@
             desktop-alternatives desktop-for-session desktop-editor-launch
             session-start open-editor terminal-exec desktop-terminal-exec
             desktop-mcp-servers desktop-skills desktop-instructions desktop-applications
-            agent-servers agent-skills agent-models
+            agent-servers agent-skills agent-models agent-instructions
             declared-skills declared-servers
             desktop-home-files desktop-etc-files desktop-asset desktop-assets
             editor-intent desktop-intents desktop-actions desktop-autostarts desktop-pam desktop-config-files desktop-environment
@@ -108,9 +108,26 @@
       (sources (append (desktop-sources base) (desktop-sources extra))))))))
 
 ;; The renderer and the inspection tools consume these same lists.
-(define (agent-servers a d) (desktop-mcp-servers d))
-(define (agent-skills a d) (desktop-skills d))
-(define (agent-models a d) (desktop-models d))
+(define (selection client kind requested available name)
+  (if (not requested) available
+      (map (lambda (key)
+             (or (find (lambda (item) (string=? key (name item))) available)
+                 (error "unknown agent resource" (component-name client) kind key)))
+           requested)))
+
+(define (agent-servers a d)
+  (selection a 'server (agent-server-names a) (desktop-mcp-servers d) mcp-server-name))
+
+(define (agent-skills a d)
+  (selection a 'skill (agent-skill-names a) (desktop-skills d) skill-name))
+
+(define-generic agent-models)
+(define-method (agent-models (a <agent>) d)
+  (selection a 'model (agent-model-names a) (desktop-models d) model-name))
+
+(define (agent-instructions a d)
+  (let ((instructions (desktop-instructions d)))
+    (if (procedure? instructions) (instructions a d) instructions)))
 
 (define (desktop-source d field)
   "The most recent declaration of FIELD, retained through inheritance."

@@ -30,6 +30,7 @@
 
 (define-class <user> ()
   (name #:init-keyword #:name #:getter user-name)
+  (agent-tools #:init-keyword #:agent-tools #:init-value #f #:getter user-agent-tools)
   (additions #:init-keyword #:additions #:init-value #f #:getter additions)
   (desktop #:init-keyword #:desktop #:init-value #f #:getter desk)
   (root #:init-keyword #:root #:init-value #f #:getter file-root)
@@ -119,7 +120,7 @@
 
 (define* (%user #:key (class <user>) name dots desktop (programs #f) (config-files '())
                (applications '()) (agents '()) (models '()) (mcp-servers '()) (skills '())
-               (packages '()) (services '()) source #:rest args)
+               (packages '()) (services '()) agent-tools source #:rest args)
   "Declare NAME. PROGRAMS pins imported directories. With a desktop and no
 explicit list, discover the same registered inputs as a files-only user."
   (check-keywords args)
@@ -138,7 +139,7 @@ explicit list, discover the same registered inputs as a files-only user."
                              (string-append (or (site-root) (getcwd)) "/" dots))))))
     (unless (and (is-a? class <class>) (memq <user> (class-precedence-list class)))
       (error "expected <user> subclass" class))
-    (make class #:name name #:desktop desktop #:root root
+    (make class #:name name #:desktop desktop #:root root #:agent-tools agent-tools
           #:additions (user-additions applications agents models mcp-servers skills
                                     (if source
                                         (map (lambda (x) (cons x source))
@@ -153,7 +154,17 @@ explicit list, discover the same registered inputs as a files-only user."
   (with-assets (desk u) (resolve user-dots u m)))
 
 (define-method (user-components (u <user>) m)
-  (compose-home (resolve user-desktop u m) (additions u) (resolve user-dots u m)))
+  (let* ((base (compose-home (resolve user-desktop u m) (additions u) (resolve user-dots u m)))
+         (tools (user-agent-tools u))
+         (d (if tools (tools base m) base)))
+    ;; Validate after merging sources, so agents can name a site-provided tool.
+    (when d
+      (for-each (lambda (client)
+                  (agent-servers client d)
+                  (agent-skills client d)
+                  (agent-models client d))
+                (desktop-agents d)))
+    d))
 
 (define-method (user-file-plans (u <user>) m)
   (let* ((root (resolve user-dots u m))

@@ -57,6 +57,44 @@ A matching file never selects a primary editor. Unknown files remain
 unclaimed. Symlinks along imported paths and overlapping destinations
 are errors. See [[file:../src/dots/component/import.scm][the importer]].
 
+* Give a user an agent
+
+Choose clients on the user. The same declaration works on a server or a
+workstation. For example, a headless user can ask about services.
+
+#+begin_src scheme
+(define maintainer
+  (user #:name "maintainer" #:agents (list codex)
+        #:agent-tools (site-tools)))
+#+end_src
+
+=site-tools= installs the CLI, an MCP server definition, instructions and
+a Dots skill with a machine reference. The server needs Guix and access
+to the framework and site paths used at build time. A disposable VM has
+its own filesystem. Use =dots-home= there to inspect its built snapshot.
+Keep credentials outside the store. =codex= manages =~/.codex/config.toml=
+in Home when settings are declared. If you already maintain that file,
+=system-codex= uses shared =/etc/codex/config.toml= and the desktop app
+from the optional Nonguix setup. Shared settings must agree across users.
+
+Try [[file:../examples/agents/site.scm][the agent example]] from the checkout. Claude Code gets the site
+tools. Qwen Code gets a local provider. Each omitted resource list shares
+all supported entries. An empty list shares none. This controls generated
+settings. Both programs still have the permissions of their login.
+
+#+begin_src sh
+bin/dots explain small --site examples/agents
+bin/dots explain dots --site examples/agents
+bin/dots build home --site examples/agents
+#+end_src
+
+The server also speaks MCP over standard input and output with
+=bin/dots mcp --site examples/agents=. Use =explain= to find the declaration,
+edit the site, then call =build= and pass the returned generation to =diff=
+on the target machine. The user switches generations. A model declaration
+prepares an on-demand Shepherd service. Supply the GGUF file at the
+declared path before starting it. Dots never downloads model weights.
+
 * Add a desktop
 
 Add =#:desktop desk= to the user and define =desk= before the user.
@@ -222,8 +260,19 @@ the same operation in one session are an error.
 =dots-home run greet= executes the declaration as the logged-in user.
 For graphical sessions the runner matches =XDG_CURRENT_DESKTOP= and
 rejects missing or ambiguous matches. A headless declaration needs no
-session. Only operations declaring =#:file? #t= accept =-- FILE=. The
-runner passes the path as one argument. =#:requires= describes dependencies.
+session. An operation with =#:file? #t= accepts an optional path. An
+operation with =#:argument 'model #:choices '("small")= requires one of
+the listed names. The runner passes the value as a single argument.
+=#:requires= describes dependencies.
+
+#+begin_src sh
+dots-home run --dry-run open-editor -- "my notes.org"
+dots-home run --dry-run start-model -- small
+dots-home run --dry-run switch-profile -- default
+#+end_src
+
+The MCP tool =plan-command= checks the same =name=, optional =value= and
+=session= against the site's declarations without executing anything.
 A dry run shows the command without probing live services. Actual process
 errors propagate to the caller. Commands are trusted site code, with the
 user's ordinary permissions. This API provides no sandbox or agent grants.
