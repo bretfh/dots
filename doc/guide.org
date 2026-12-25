@@ -371,16 +371,29 @@ you kill it.  Overlay support alone does not establish input support.
 * Check your changes
 
 #+begin_src sh
-sh tests/check.sh
+sh tests/check.sh --build
+python3 tests/mcp.py
+python3 tests/vm.py
 emacs -Q --batch -l src/dots/packages/www/freefall.el -l tests/freefall.el -f ert-run-tests-batch-and-exit
 #+end_src
 
-The desktop suite uses public files. The profile tests run with fake
-commands and a temporary Home. To check a full site's Systems, Homes,
+The Scheme tests use public files. The profile tests run with fake
+commands and a temporary Home. Omit =--build= for the shorter suite.
+The MCP check compares the stdio server with the CLI on the agent example.
+
+The VM suite requires Python 3, Guix and x86_64 KVM. It builds and boots
+each example with a read-only store and no network, logs in over the
+serial console and checks the selected Home or system service. Run
+=python3 tests/vm.py agents= for just the agent desktop. Other cases are
+=minimal=, =headless=, =desktop=, =server=, =maintainer= and =writer=.
+The last two exercise separate Homes on the same declared machine.
+The suite checks the generated settings without contacting an AI provider.
+
+To check a full site's Systems, Homes,
 inspection data and selected desktop, run the acceptance suite separately.
 
 #+begin_src sh
-DOTS_SITE=/path/to/site DOTS_HOSTNAME=laptop DOTS_USER=ada \
+DOTS_SITE="$PWD/examples/desktop" DOTS_HOSTNAME=demo DOTS_USER=guest \
   guix repl -L src tests/acceptance.scm
 #+end_src
 

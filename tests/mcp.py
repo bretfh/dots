@@ -1,0 +1,36 @@
+"""Exercise the public stdio server against the same site as the CLI."""
+import json
+import os
+from pathlib import Path
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+site = root / "examples/agents"
+cli = root / "bin/dots"
+env = {k: v for k, v in os.environ.items() if not k.startswith("DOTS_")}
+calls = [
+    ("explain", {"name": "small"}),
+    ("commands", {}),
+    ("plan-command", {"name": "start-model", "value": "small"}),
+    ("plan-command", {"name": "open-editor", "session": "niri", "value": "a file.org"}),
+    ("plan-command", {"name": "stop-model", "value": "missing"}),
+]
+requests = "".join(json.dumps({
+    "jsonrpc": "2.0", "method": "tools/call", "id": i,
+    "params": {"name": name, "arguments": args},
+}) + "\n" for i, (name, args) in enumerate(calls))
+response = subprocess.check_output([cli, "mcp", "--site", site], env=env,
+                                   input=requests, text=True, timeout=180)
+rows = [json.loads(line) for line in response.splitlines()]
+assert [row["id"] for row in rows] == list(range(len(calls)))
+results = [row["result"] for row in rows]
+assert results[-1]["isError"] and "small" in results[-1]["content"][0]["text"]
+for result in results[:-1]:
+    assert not result.get("isError"), result
+model, commands, start, editor = (json.loads(r["content"][0]["text"]) for r in results[:-1])
+assert model["matches"][0]["agents"] == ["qwen"]
+assert start["argument"] == "model-small" and start["entry"] in commands["commands"]
+assert editor["argument"] == "a file.org"
+report = json.loads(subprocess.check_output([cli, "commands", "--json", "--site", site], env=env))
+assert report["commands"] == commands["commands"]
+print("Site CLI and MCP agree on commands, selection and arguments")
