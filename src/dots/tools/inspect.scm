@@ -46,11 +46,6 @@
         (and provider (origin d provider))
         (origin d (if role (second (assq role desktop-role-specs)) 'applications)))))
 
-(define (agent-fields c d)
-  `((servers . ,(names (map mcp-server-name (agent-servers c d))))
-    (skills . ,(names (map skill-name (agent-skills c d))))
-    (models . ,(names (map model-name (agent-models c d))))))
-
 (define (resource-topics d)
   ;; Only identify endpoints and ownership. Never copy an MCP environment,
   ;; command line or the contents of a skill into the inspection snapshot.
@@ -261,7 +256,7 @@
             (models . ,(names (map model-name (desktop-models d))))
             (source . ,(origin d 'models))
             ,@(program-fields d 'application c #t sessions)))
-        (model-components (desktop-models d)))
+        (desktop-model-components d))
    (intent-topics d)
    (shortcut-topics d)
    (if (not (desktop-theme d)) '()

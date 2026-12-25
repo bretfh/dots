@@ -13,7 +13,7 @@
   #:export (desktop desktop? desktop-with-theme home-components compose-home define-desktop desktop-role-specs desktop-source
             desktop-named-roles desktop-roles desktop-all desktop-primaries desktop-active
             desktop-session desktop-provider desktop-providers desktop-external desktop-session-roles
-            desktop-alternatives desktop-for-session desktop-editor-launch
+            desktop-model-components desktop-alternatives desktop-for-session desktop-editor-launch
             session-start open-editor terminal-exec desktop-terminal-exec
             desktop-mcp-servers desktop-skills desktop-instructions desktop-applications
             agent-servers agent-skills agent-models agent-instructions
@@ -76,7 +76,8 @@
   (session-roles desktop-session-roles (default '()))
   (server-inputs declared-servers (default '()))
   (skill-inputs declared-skills (default '()))
-  (graphical? graphical? (default #f)))
+  (graphical? graphical? (default #f))
+  (model-components desktop-model-components (default '())))
 
 (define (desktop? value)
   (and (composition? value) (graphical? value)))
@@ -197,7 +198,11 @@
   ;; Keep the effective values in the public record slots. Guile can inline
   ;; accessors in compiled clients. Inheritance always starts from the site's
   ;; inputs so replacing applications cannot retain or duplicate contributions.
-  (let* ((owners (desktop-all d))
+  ;; Allocate the provider once. Session and theme views inherit its identity
+  ;; even when a caller is exploring objects outside a build transaction.
+  (let* ((d (%composition (inherit d)
+                          (model-components (model-components (desktop-models d)))))
+         (owners (desktop-all d))
          (servers (append (declared-servers d) (append-map component-servers owners)))
          (resources (append (declared-skills d) (append-map component-skills owners))))
     (validate-resources 'server servers mcp-server-name)
@@ -283,7 +288,7 @@ list, so the notifier and the bar come up before the wallpaper."
 (define (desktop-all d)
   "Every component D declares, including explicit alternatives."
   (append (concatenate (desktop-roles d)) (desktop-applications d)
-          (model-components (desktop-models d))))
+          (desktop-model-components d)))
 
 (define (desktop-session d)
   "The primary session, or #f on a desktop without a session."
@@ -321,7 +326,7 @@ list, so the notifier and the bar come up before the wallpaper."
   "Active components, counting a multi-role provider only once."
   (delete-duplicates (append (filter-map cdr (desktop-providers d))
                              (desktop-applications d)
-                             (model-components (desktop-models d))) eq?))
+                             (desktop-model-components d)) eq?))
 
 (define (desktop-active d)
   "Components selected in at least one session. Shared Home services exist once."

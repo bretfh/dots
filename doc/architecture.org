@@ -15,6 +15,7 @@ See the [[file:framework.org][site guide]] for executable examples.
 | Machine | Hardware, users, system policy, services and applications. | [[file:../src/dots/site/machine.scm][machine]] |
 | User | Home, software, preferences and differences between machines. | [[file:../src/dots/site/user.scm][user]] |
 | Component | Configurable implementation with its inputs and integration methods. | [[file:../src/dots/component.scm][component]] |
+| Agent | Render this login's selected tools, skills and model providers for a client. | [[file:../src/dots/component/agent/][client adapters]] |
 | Desktop | Resolve providers for a selected session. | [[file:../src/dots/desktop.scm][desktop]] |
 | Command | Describe a named operation, its requirements and how to invoke it. | [[file:../src/dots/component/intent.scm][intent]] |
 | Profile | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/profile/base.scm][profile]] |
@@ -160,6 +161,25 @@ The default desktop selects Emacs. A Guix package supplies a
 [[file:../src/dots/desktop/editor/dots-starter.el][starter]] via =default.el= when the user has no init. The optional theme
 bridge writes =dots/emacs/theme.el= under the XDG configuration directory.
 The user's =emacs/theme.el= is independent.
+
+* How a user gets tools
+
+=user-components= combines a user's applications, agents, servers, skills
+and models with any desktop providers chosen for that machine. With no
+desktop, [[file:../examples/headless/site.scm][a component]] can still supply a package, configuration, Shepherd
+service, skill and command. =user-desktop= remains false in that case.
+
+For each agent, Dots resolves the requested resource names after combining
+contributions. The adapter, reference, MCP reports and =dots-home explain=
+read that selection. In [[file:../examples/agents/site.scm][the two-client example]], asking about =small= shows
+Qwen Code and the service =model-small=. Shepherd owns the process. A
+second session uses the same service.
+
+The CLI and MCP read site code. The installed =dots-home= reads the
+snapshot Guix built for that login. A request to =plan-command= checks the
+declaration and arguments. Only the local runner invokes the command.
+Generating separate client settings gives the user control over what each
+client discovers. A login still shares one Unix account and its permissions.
 
 * What happens at runtime
 
@@ -311,8 +331,10 @@ Sway need no equivalent implementation.
 * Verification
 
 Run =sh tests/check.sh --build= on stock Guix. It loads each public
-module, tests the site, desktop and profile APIs, builds an imported Home,
-packages the CLI and builds both examples. Boot with =dots build vm
+module, tests the site, desktop, agent and profile APIs, builds an imported
+Home, packages the CLI and builds desktop and server VMs. Run
+=python3 tests/mcp.py= for the stdio round trip and =python3 tests/vm.py=
+for guest login and service checks. Boot with =dots build vm
 --example --run= or select the site, host and user. See the
 [[file:guide.org][desktop guide]] for session checks and site-specific tests.
 

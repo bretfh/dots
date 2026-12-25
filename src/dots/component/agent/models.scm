@@ -3,7 +3,6 @@
   #:use-module (dots component)
   #:use-module (dots component intent)
   #:use-module (oop goops)
-  #:use-module (dots build resolution)
   #:use-module (guix gexp)
   #:use-module (gnu packages)
   #:use-module (gnu services)
@@ -69,7 +68,5 @@
     (list (simple-service 'dots-models home-shepherd-service-type
                           (map model-shepherd-service (instances c))))))
 
-(define (runtime models) (list (make <local-models> #:models models)))
-
 (define (model-components models)
-  (if (null? models) '() (resolve runtime models)))
+  (if (null? models) '() (list (make <local-models> #:models models))))

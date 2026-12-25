@@ -18,7 +18,7 @@
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
   #:export (profile-report machines-report desktop-report component-report generic-report
-            question-generics reference-markdown lineage pick-machine pick-user))
+            agent-fields question-generics reference-markdown lineage pick-machine pick-user))
 
 (define (name-of class) (symbol->string (class-name class)))
 
@@ -39,7 +39,7 @@
   (let* ((m (pick-machine machines host))
          (u (pick-user m user)))
     (or (user-components u m)
-        (error "no desktop for" (user-name u) "on" (machine-host-name m)))))
+        (error "no configured components for" (user-name u) "on" (machine-host-name m)))))
 
 (define (component-label c) (symbol->string (component-name c)))
 
@@ -64,6 +64,12 @@
       (unsupported . ,(and (not (list? plan)) (format #f "~a" (cdr plan))))
       (effects . ,(if (list? plan) (list->vector (map car (cdr plan))) #())))))
 
+(define (agent-fields c d)
+  "Only resource names, shared by MCP and the installed inspection snapshot."
+  `((servers . ,(list->vector (map mcp-server-name (agent-servers c d))))
+    (skills . ,(list->vector (map skill-name (agent-skills c d))))
+    (models . ,(list->vector (map model-name (agent-models c d))))))
+
 (define (desktop-report machines host user)
   (define (memq-primary? c d) (and (memq c (desktop-primaries d)) #t))
   (let ((d (pick-desktop machines host user)))
@@ -74,7 +80,8 @@
                                (map (lambda (c)
                                       `((name . ,(component-label c))
                                         (class . ,(name-of (class-of c)))
-                                        (primary . ,(memq-primary? c d))))
+                                        (primary . ,(memq-primary? c d))
+                                        ,@(if (is-a? c <agent>) (agent-fields c d) '())))
                                     components)))))
                      (desktop-named-roles d)))
       (sessions . ,(list->vector
@@ -195,6 +202,7 @@
           (implementation . ,(symbol->string (component-implementation c)))
           (classes . ,(lineage c))
           (primary . ,(and (memq c (desktop-primaries d)) #t))
+          ,@(if (is-a? c <agent>) (agent-fields c d) '())
           (provides . ,(list->vector (map symbol->string (component-provides c))))
           (launch . ,(or (component-launch c) 'null))
           (answers . ,(list->vector (answers-for c)))
@@ -277,7 +285,7 @@
                             (string-join (map user-name (machine-users m)) ", ")
                             (machine-address m)))
                   machines)
-        (format #t "~%## Desktops~%")
+        (format #t "~%## User environments~%")
         (for-each
          (match-lambda
            ((m u d)

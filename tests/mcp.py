@@ -13,6 +13,8 @@ calls = [
     ("commands", {}),
     ("plan-command", {"name": "start-model", "value": "small"}),
     ("plan-command", {"name": "open-editor", "session": "niri", "value": "a file.org"}),
+    ("desktop", {}),
+    ("component", {"name": "qwen"}),
     ("plan-command", {"name": "stop-model", "value": "missing"}),
 ]
 requests = "".join(json.dumps({
@@ -27,7 +29,11 @@ results = [row["result"] for row in rows]
 assert results[-1]["isError"] and "small" in results[-1]["content"][0]["text"]
 for result in results[:-1]:
     assert not result.get("isError"), result
-model, commands, start, editor = (json.loads(r["content"][0]["text"]) for r in results[:-1])
+model, commands, start, editor, desktop, qwen = (json.loads(r["content"][0]["text"]) for r in results[:-1])
+clients = {a["name"]: a for a in desktop["roles"]["agents"]}
+assert clients["claude"]["servers"] == ["dots"] and not clients["claude"]["models"]
+for client in (clients["qwen"], qwen):
+    assert client["models"] == ["small"] and not client["skills"] and not client["servers"]
 assert model["matches"][0]["agents"] == ["qwen"]
 assert start["argument"] == "model-small" and start["entry"] in commands["commands"]
 assert editor["argument"] == "a file.org"

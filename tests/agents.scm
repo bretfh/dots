@@ -126,6 +126,12 @@
   (select-home (inventory (worker "guest" (agent codex #:servers '("missing"))))))
 (test-error "tools without a client" #t
   (select-home (inventory (user #:name "guest" #:agent-tools (site-tools #:root (getcwd))))))
+(test-equal "a local model is active once across sessions without a build context"
+  1 (count (lambda (c) (eq? (component-name c) 'local-models)) (desktop-active task)))
+(test-assert "the active provider is not an alternative"
+  (not (memq 'local-models (map component-name (desktop-alternatives task)))))
+(test-assert "inheriting without models also removes the service"
+  (null? (desktop-model-components (desktop (inherit task) (models '())))))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "agents")
 (exit (zero? failures))
