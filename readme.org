@@ -1,9 +1,21 @@
 #+title: dots
 #+options: toc:nil num:nil
 
-dots is a framework for declaring a system with Guix. You define a site that
-owns its machines, users, services and files. You can ask why a program is
-installed, change a declaration and build a new generation.
+dots is a framework for declaring operating systems with Guix. The goal
+is to make a GNU system as easy to explore and extend as Emacs. You write
+a small Guile program describing how you want your computer to work.
+Dots turns those choices into Guix packages, services and configuration
+files that work together.
+
+In Emacs, =C-h k= tells you what a key does. On the default Dots desktop,
+try =dots-home explain Mod+E=. It shows you what opens your editor and
+where that choice came from. Prefer Vim? Add =(editor vim)= to your
+desktop definition and rebuild. The same key now opens Vim in your
+chosen terminal, on both Niri and Sway.
+
+You can start with your existing dotfiles, try a complete desktop in a VM,
+or build a server. If you outgrow the defaults, [[file:doc/guide.org][define your own components]]
+in the same Guile file.
 
 * Try Dots
 
