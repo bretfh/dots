@@ -115,7 +115,7 @@
 
 (define* (select-system s #:key (host (getenv "DOTS_HOSTNAME")) #:rest args)
   (check-keywords args)
-  (with-resolution (machine->operating-system (select-machine s #:host host))))
+  (with-resolution (resolve machine->operating-system (select-machine s #:host host))))
 
 (define (deploy-targets s)
   (map (lambda (m)

@@ -7,6 +7,8 @@
   #:use-module (ice-9 format)
   #:use-module (oop goops)
   #:use-module (gnu bootloader)
+  #:use-module (gnu system)
+  #:use-module (gnu home)
   #:use-module (gnu services)
   #:use-module (gnu home services)
   #:use-module ((guix packages) #:select (package? package-name))
@@ -293,16 +295,12 @@
   (map (compose class-name car method-specializers)
        (or (compute-applicable-methods generic (list m)) '())))
 
-(define (boot-topic m)
-  ;; A home-only machine may have no bootloader method.
-  (let* ((methods (specializers machine-bootloader m))
-         (config (and (pair? methods) (machine-bootloader m))))
+(define (boot-topic os)
+  (let ((config (operating-system-bootloader os)))
     `((kind . "boot") (name . "boot")
-      (kernel . ,(package-label (machine-kernel m)))
-      (kernel-methods . ,(names (specializers machine-kernel m)))
-      (bootloader . ,(and config (label (bootloader-name
-                                        (bootloader-configuration-bootloader config)))))
-      (targets . ,(if config (names (bootloader-configuration-targets config)) #())))))
+      (kernel . ,(package-label (operating-system-kernel os)))
+      (bootloader . ,(label (bootloader-name (bootloader-configuration-bootloader config))))
+      (targets . ,(names (bootloader-configuration-targets config))))))
 
 (define (import-topic plan)
   (match plan
@@ -315,7 +313,7 @@
                                 (string-append source " -> ~/.config/" target)))
                              rows)))))))
 
-(define (package-topics u m choices)
+(define (package-topics u m choices os home)
   (define* (listed key #:optional (target "Home"))
     (append-map (lambda (t)
                   (if (equal? target (or (assq-ref t 'target) "Home"))
@@ -339,17 +337,18 @@
                        extra) grouped))))
   (define covered (append (listed 'install) (listed 'services)))
   (append
-   (direct "Home" (resolve user-package-groups u m) (resolve user-packages u m) (listed 'packages))
-   (direct "System" (resolve machine-package-groups m) (resolve machine-packages m)
-           (append (listed 'packages "System")
-                   (filter-map (lambda (t) (assq-ref t 'login-package)) choices)))
+   (if home (direct "Home" (resolve user-package-groups u m)
+                    (home-environment-packages home) (listed 'packages)) '())
+   (if os (direct "System" (resolve machine-package-groups m) (operating-system-packages os)
+                  (append (listed 'packages "System")
+                          (filter-map (lambda (t) (assq-ref t 'login-package)) choices))) '())
    (filter-map
     (lambda (s)
       (let ((name (label (service-type-name (service-kind s)))))
         (and (not (member name covered))
              (let ((packages (filter-map package-label (service-packages s))))
                (and (pair? packages) (topic "service" "Home" name packages))))))
-    (resolve user-services u m))))
+    (if home (home-environment-user-services home) '()))))
 
 (define* (system-application-topic app m #:optional (operations (component-intents app m)))
   "Describe APP as it would run on machine M."
@@ -387,37 +386,40 @@
                    ((host port from) (and (pair? from) (rule 'tcp port from #f))))
                  (resolve application-endpoints m)))))))
 
+(define (target-index m u)
+  ;; Inspect the native values. A Home-only declaration has no implied OS.
+  (with-resolution
+    (let* ((os (and (not (home-only? m)) (resolve machine->operating-system m)))
+           (home (and u (resolve machine-home m u)))
+           (d (and u (resolve user-components u m)))
+           (choices (append (system-topics m)
+                            (if d (desktop-topics d (resolve machine-session-packages m)) '())
+                            (if u (map import-topic (resolve user-file-plans u m)) '())))
+           (machine `((kind . "machine") (name . ,(machine-host-name m))
+                      (classes . ,(lineage m))
+                      (locale . ,(and os (operating-system-locale os)))
+                      (timezone . ,(and os (operating-system-timezone os)))
+                      (system-services . ,(names (if os (map (compose service-type-name service-kind)
+                                                     (operating-system-user-services os)) '())))))
+           (account (and u `((kind . "account") (name . ,(user-name u))
+                             (classes . ,(lineage u)) (groups . ,(names (resolve user-groups u m)))
+                             (shells . ,(names (map shell-name (resolve user-shells u m))))))))
+      `((user . ,(if u (user-name u) "system")) (host . ,(machine-host-name m))
+        (home . ,(and u (resolve user-home-directory u m)))
+        (topics . ,(list->vector
+                    (append (filter identity (list machine account (and os (boot-topic os))
+                                                   (network-topic m)))
+                            choices (package-topics u m choices os home))))
+        (classes . ,(class-descriptions (cons m (if u (cons u (if d (desktop-all d) '())) '()))))
+        (questions . ,(generic-report #f))))))
+
 (define (machine-index m)
-  "Inspect a server without requiring a Home user."
-  `((host . ,(machine-host-name m)) (user . "system")
-    (home . #f) (questions . #()) (classes . #())
-    (topics . ,(list->vector (cons (network-topic m) (system-topics m))))))
+  "Inspect M, including machines without a Home."
+  (target-index m #f))
 
 (define (explanation-index u m)
   "Describe the choices made for user U on machine M."
-  (with-resolution
-    (let* ((d (resolve user-components u m))
-           ;; Window help looks up a program by its app ID. An imported file
-           ;; with the same name remains a separate, secondary result.
-           (choices (append (system-topics m) (if d (desktop-topics d (resolve machine-session-packages m)) '())
-                            (map import-topic (resolve user-file-plans u m)))))
-      `((user . ,(user-name u)) (host . ,(machine-host-name m))
-        (home . ,(resolve user-home-directory u m))
-        (topics . ,(list->vector
-                    (append
-                     `(((kind . "machine") (name . ,(machine-host-name m))
-                        (classes . ,(lineage m)) (locale . ,(machine-locale m))
-                        (timezone . ,(machine-timezone m)))
-                       ((kind . "account") (name . ,(user-name u))
-                        (classes . ,(lineage u)) (groups . ,(names (resolve user-groups u m)))
-                        (shells . ,(names (map shell-name (resolve user-shells u m)))))
-                       ,@(if (and (pair? (specializers machine-bootloader m))
-                                  (machine-bootloader m))
-                             (list (boot-topic m)) '())
-                       ,(network-topic m))
-                     choices (package-topics u m choices))))
-        (classes . ,(class-descriptions (cons* m u (if d (desktop-all d) '()))))
-        (questions . ,(generic-report #f))))))
+  (target-index m u))
 
 (define* (explanation-service u m #:key (command "dots"))
   "Ship a read-only index with its own reader in this home generation."

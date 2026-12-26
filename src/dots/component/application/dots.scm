@@ -83,4 +83,5 @@ Capture the site directory while loading site.scm, before selecting a machine."
    (args (append (list "repl" "--" (string-append root "/mcp/server.scm")
                        root "--site" site)
                  load-dirs))
-   (approved '("machines" "desktop" "component" "question" "explain" "commands" "plan-command" "build" "diff" "generations"))))
+   ;; The query and build tools evaluate the editable site.
+   (approved '("diff" "generations"))))

@@ -40,7 +40,7 @@
     (check-keywords args)
     (let* ((m (select-machine s #:host host))
            (u (select-user s #:host host #:user user))
-           (home (machine-home m u)))
+           (home (resolve machine-home m u)))
       (when check-existing? (check-existing-inputs u m))
       (home-environment
        (inherit home)

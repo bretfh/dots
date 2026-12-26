@@ -139,6 +139,7 @@
   (row "System session" (get 'login-package))
   (many "Installed by" 'install)
   (many "Services" 'services)
+  (many "System services" (quote system-services))
   (many "Operations" 'operations)
   (many "Clients" 'access)
   (row "At login" (get 'startup))

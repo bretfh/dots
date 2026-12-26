@@ -102,14 +102,14 @@
             acc
             (or (scandir here (lambda (n) (not (member n '("." ".."))))) '())))))
 
-(define (manifest-versions generation)
+(define (manifest-identities generation)
   ;; Guix can encode a direct entry as a reference to a propagated input.
   (let ((profile (string-append generation "/profile")))
     (if (file-exists? (string-append profile "/manifest"))
         (map (lambda (entry)
                (cons (string-append (manifest-entry-name entry) ":"
                                     (manifest-entry-output entry))
-                     (manifest-entry-version entry)))
+                     (cons (manifest-entry-version entry) (manifest-entry-item entry))))
              (manifest-entries (profile-manifest profile)))
         '())))
 
@@ -129,22 +129,36 @@
                     (and (not (equal? o n)) (list k o n))))
                 (sort keys string<?))))
 
+;; Guix generations expose activation, environment, first-login, profile,
+;; files and provenance as root links. Preserve unknown future outputs too.
+(define (root-outputs root)
+  (map (lambda (name)
+         (let ((path (string-append root "/" name)))
+           (cons name (if (eq? 'symlink (stat:type (lstat path))) (readlink path) path))))
+       (scandir root (lambda (name) (not (member name '("." "..")))))))
+
 (define (diff args)
   (let ((generation (let ((g (arg args "generation" #f)))
                       (and g (file-exists? g) (canonicalize-path g))))
-        (current (readlink (string-append (getenv "HOME") "/.guix-home"))))
+        (current (canonicalize-path (string-append (getenv "HOME") "/.guix-home"))))
     (cond ((not (and generation (string-prefix? "/gnu/store/" generation)
                      (file-exists? (string-append generation "/files"))))
            (values #t "generation must be a home generation store path from build"))
           (else
            (let ((files (alist-diff (tree (string-append current "/files"))
                                     (tree (string-append generation "/files"))))
-                 (packages (alist-diff (manifest-versions current)
-                                       (manifest-versions generation))))
+                 (packages (alist-diff (manifest-identities current)
+                                       (manifest-identities generation))))
              (values #f
                      (scm->json-string
                       `((current . ,current)
                         (generation . ,generation)
+                        (outputs . ,(list->vector
+                                     (map (match-lambda
+                                            ((k o n) `((output . ,k) (from . ,(or o 'null))
+                                                       (to . ,(or n 'null)))))
+                                          (alist-diff (root-outputs current)
+                                                      (root-outputs generation)))))
                         (files . ,(list->vector
                                    (map (match-lambda
                                           ((k o n)
@@ -159,8 +173,10 @@
                         (packages . ,(list->vector
                                       (map (match-lambda
                                              ((k o n) `((package . ,k)
-                                                        (from . ,(or o 'null))
-                                                        (to . ,(or n 'null)))))
+                                                        (from . ,(if o (car o) 'null))
+                                                        (to . ,(if n (car n) 'null))
+                                                        (old-path . ,(if o (cdr o) 'null))
+                                                        (new-path . ,(if n (cdr n) 'null)))))
                                            packages))))
                       #:pretty #t)))))))
 
@@ -233,7 +249,7 @@
      ,(apply props (append where '(("dry_run" "boolean" "only report what would be built or substituted")
              ("timeout" "integer" "seconds, default 1800")))))
     ("diff"
-     "Compare a built home generation with the active one: changed, added and removed files (with unified diffs for small text) and package versions."
+     "Compare a built home generation with the active one: changed, added and removed files (with unified diffs for small text) package store identities and every changed generation output."
      ,(required (props '("generation" "string" "store path returned by build")) "generation"))
     ("try"
      "Run a shell command inside guix home container of the config on disk, isolated from the real home."
