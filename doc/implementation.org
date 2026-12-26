@@ -26,7 +26,7 @@ and integrated sessions may also require System services. Guix owns files,
 packages and generations. The CLI, MCP and graphical help present the same
 answers. Loading editable Scheme is code execution.
 
-* Work [2/8]
+* Work [3/8]
 ** DONE 1. Reproduce the failures
 - [X] Compare actual boot targets, timezone and packages with reports,
   including an inherited OS and a server without a user.
@@ -40,11 +40,11 @@ answers. Loading editable Scheme is code execution.
 - [X] Compare the generation root, environment, activation, service inputs,
   file links and package identities. Report unclassified changes.
 - [X] Distinguish trusted site evaluation from reading a built snapshot.
-** NEXT 3. Simplify machine construction
-- [ ] Define precedence for an existing OS and class policy. Remove silent
+** DONE 3. Simplify machine construction
+- [X] Define precedence for an existing OS and class policy. Remove silent
   overrides. Offer stock guest, workstation and hardening transformations.
-- [ ] Keep ordinary Guix entry points and check policies on both paths.
-** TODO 4. Separate Home, session and System
+- [X] Keep ordinary Guix entry points and check policies on both paths.
+** NEXT 4. Separate Home, session and System
 - [ ] Compose files, agents, models, services and applications without
   graphical state. Resolve session environment, keys and startup per provider.
 - [ ] Include System requirements of integrated sessions once per machine.
@@ -96,3 +96,5 @@ belong to the owner after review. Publication is separate.
 - Stage 1 :: Reproduced the original failures in tests/contracts.scm and tests/generation.sh. Additional checks describe the session, remap and discovery interfaces.
 
 - Stage 2 :: Four System parity failures now pass. The isolated two-Home comparison reports setup-environment. Site, desktop, agent and independent acceptance suites pass.
+
+- Stage 3 :: Added native guest-system, workstation-system and hardened transformations. Explicit OS hardware and input policy are identified in the report. Six new policy and native-record checks pass, as do all 29 personal acceptance checks.

@@ -61,6 +61,7 @@
                desktop-theme desktop-compositors declared-servers desktop-applications desktop-roles desktop-all desktop-alternatives
                <application> component-implementation
                site framework-root site? site-machines site-users site-root load-site
+               guest-system workstation-system hardened
                define-machine machine machine-named machine-host-name machine-users machine-groups machine-services machine-packages
                user user-name user-desktop user-components user-services user-packages user-environment
                user->account user->home machine->operating-system machine-session-packages

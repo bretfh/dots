@@ -160,6 +160,8 @@
   (many "Targets" 'targets)
   (many "Firewall methods" 'firewall-methods)
   (row "Time zone" (get 'timezone))
+  (row "System source" (get 'system-source))
+  (row "Input policy" (get 'input-policy))
   (row "Locale" (get 'locale))
   (for-each (lambda (rule)
               (row "Firewall allows"

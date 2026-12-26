@@ -377,6 +377,7 @@
     `((protocol . ,(label proto)) (port . ,port)
       (from . ,(names from)) (interface . ,interface)))
   `((kind . "networking") (name . "networking")
+    (input-policy . ,(machine-input-policy m))
     (firewall-methods . ,(names (specializers machine-firewall m)))
     (rules . ,(list->vector
                (append
@@ -397,6 +398,7 @@
                             (if u (map import-topic (resolve user-file-plans u m)) '())))
            (machine `((kind . "machine") (name . ,(machine-host-name m))
                       (classes . ,(lineage m))
+                      (system-source . ,(cond ((not os) #f) ((system-base m) "supplied OS") (else "machine class")))
                       (locale . ,(and os (operating-system-locale os)))
                       (timezone . ,(and os (operating-system-timezone os)))
                       (system-services . ,(names (if os (map (compose service-type-name service-kind)

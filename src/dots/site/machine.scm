@@ -21,7 +21,7 @@
   #:use-module (gnu machine ssh)
   #:use-module (guix gexp)
   #:use-module (dots component)
-  #:export (machine machine-applications home-only? define-machine <machine> <workstation> <nonguix-workstation> <guest> with-nonguix-substitutes
+  #:export (machine machine-applications home-only? system-base guest-system workstation-system hardened machine-input-policy define-machine <machine> <workstation> <nonguix-workstation> <guest> with-nonguix-substitutes
             machine-host-name
             machine-locale machine-timezone machine-keyboard
             machine-kernel machine-initrd machine-firmware machine-bootloader
@@ -232,31 +232,38 @@
 (define (machine-home m user) (user->home user m))
 
 (define-generic machine->operating-system)
-(define (class-system m)
+(define* (hardened os #:key (rules '()) (endpoints '()))
+  "Return OS with the Dots kernel, sysctl and input firewall policy.
+Apply once to a native OS. RULES are explicit inbound exceptions."
+  (when (any (lambda (s) (eq? 'hardened-sysctl (service-type-name (service-kind s))))
+             (operating-system-user-services os))
+    (error "Dots hardening already applied" (operating-system-host-name os)))
   (operating-system
-   (host-name       (machine-host-name m))
-   (timezone        (machine-timezone m))
-   (locale          (machine-locale m))
-   (keyboard-layout (machine-keyboard-layout m))
-   (kernel          (machine-kernel m))
-   (kernel-arguments (merge-module-blacklist
-                      (append (machine-kernel-arguments m)
-                              %hardened-kernel-arguments
-                              %default-kernel-arguments)))
-   (initrd          (machine-initrd m))
-   (firmware        (machine-firmware m))
-   (bootloader      (machine-bootloader m))
-   (file-systems    (append (machine-file-systems m) %base-file-systems))
-   (swap-devices    (machine-swap-devices m))
-   (users           (append (map (lambda (u) (user->account u m)) (resolve machine-users m))
-                            %base-user-accounts))
-   (groups          (system-groups m %base-groups (resolve machine-services m)))
-   (packages        (delete-duplicates (append (resolve machine-packages m) %base-packages)))
-   (services        (append (hardening-services (resolve machine-firewall m)
-                                       (resolve application-endpoints m))
-                            (resolve machine-services m)))
-   (name-service-switch (machine-name-service-switch m))))
+    (inherit os)
+    (kernel-arguments
+     (merge-module-blacklist
+      (delete-duplicates
+       (append %hardened-kernel-arguments (operating-system-user-kernel-arguments os)))))
+    (services (append (hardening-services rules endpoints)
+                      (operating-system-user-services os)))))
 
+(define (class-base m)
+  ;; Only the class-based entry point asks hardware methods. All following
+  ;; stages extend a native OS, including when supplied directly by a site.
+  (operating-system
+    (host-name (machine-host-name m))
+    (timezone (machine-timezone m))
+    (locale (machine-locale m))
+    (keyboard-layout (machine-keyboard-layout m))
+    (kernel (machine-kernel m))
+    (kernel-arguments (append (machine-kernel-arguments m) %default-kernel-arguments))
+    (initrd (machine-initrd m))
+    (firmware (machine-firmware m))
+    (bootloader (machine-bootloader m))
+    (file-systems (append (machine-file-systems m) %base-file-systems))
+    (swap-devices (machine-swap-devices m))
+    (services '())
+    (name-service-switch (machine-name-service-switch m))))
 
 ;;; Archetypes. They live here, beside <machine>, because a class whose
 ;;; parent is in another module does not survive guix's config loader when two
@@ -385,25 +392,52 @@
       (error "machine packages, services and deployment require #:system or a System class" host))
     m))
 
+(define* (guest-system #:key host (timezone "Etc/UTC"))
+  "Return a native Guix guest with a serial console, DHCP and image root."
+  (let ((base (class-base (machine #:host host #:class <guest>))))
+    (operating-system (inherit base) (timezone timezone)
+                      (services (cons (service dhcpcd-service-type) %base-services)))))
+
+(define* (workstation-system #:key host file-systems (timezone "Etc/UTC") bootloader)
+  "Return a native Guix desktop OS with explicit disks and optional bootloader."
+  (let ((loader bootloader) (base (class-base (machine #:host host #:class <workstation>))))
+    (operating-system (inherit base) (timezone timezone)
+                      (bootloader (or loader (operating-system-bootloader base)))
+                      (file-systems (append file-systems %base-file-systems))
+                      (services %desktop-services))))
+
+(define (machine-input-policy m)
+  "Describe the Dots input policy, leaving external rules to the supplied OS."
+  (cond ((home-only? m) #f)
+        ((or (not (system-base m)) (pair? (resolve machine-firewall m))
+             (any (lambda (s) (eq? 'hardened-sysctl (service-type-name (service-kind s))))
+                  (operating-system-user-services (system-base m)))) "drop")
+        (else "inherited (unverified)")))
+
 (define-method (machine->operating-system (m <machine>))
-  "Build a class-defined OS or extend an existing Guix operating-system."
+  "Construct a Guix OS. An explicit #:system owns hardware, locale and
+kernel policy. The class still contributes users, packages and services."
   (when (home-only? m) (error "Home-only host needs #:system" (machine-host-name m)))
-  (let ((os (system-base m)))
-    (if (not os) (class-system m)
-        (let ((collected (resolve machine-services m))
-              (rules (resolve machine-firewall m))
-              (endpoints (resolve application-endpoints m)))
-          (operating-system
-           (inherit os)
-           (host-name (machine-host-name m))
-           (groups (system-groups m (operating-system-groups os) collected))
-           (users (append (map (lambda (u) (user->account u m)) (resolve machine-users m))
-                          (operating-system-users os)))
-           (packages (delete-duplicates
-                      (append (resolve machine-packages m) (operating-system-packages os))))
-           (services
-            (append (cond ((pair? rules) (firewall-services rules endpoints))
-                          ;; Leave an inherited OS's unrelated input policy intact.
-                          ((pair? endpoints) (firewall-services #f endpoints))
-                          (else '()))
-                    collected)))))))
+  (let* ((base (or (system-base m) (class-base m)))
+         (collected (resolve machine-services m))
+         (rules (resolve machine-firewall m))
+         (endpoints (resolve application-endpoints m))
+         (os (operating-system
+               (inherit base)
+               (host-name (machine-host-name m))
+               (groups (system-groups m (operating-system-groups base) collected))
+               (users (append (map (lambda (u) (user->account u m)) (resolve machine-users m))
+                              (operating-system-users base)))
+               (packages (delete-duplicates
+                          (append (resolve machine-packages m) (operating-system-packages base))))
+               (services collected))))
+    (cond
+     ((not (system-base m)) (hardened os #:rules rules #:endpoints endpoints))
+     ((and (null? rules) (null? endpoints)) os)
+     ((any (lambda (s) (eq? 'firewall (service-type-name (service-kind s)))) collected)
+      (error "conflicting firewall policies on supplied System" (machine-host-name m)))
+     (else
+      (operating-system
+        (inherit os)
+        (services (append (firewall-services (and (pair? rules) rules) endpoints)
+                          collected)))))))

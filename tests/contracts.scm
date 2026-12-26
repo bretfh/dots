@@ -87,6 +87,20 @@
 (test-assert "explicit discovery does not depend on module exports"
   (let ((fn (module-ref (resolve-interface '(dots component import)) 'discover-programs)))
     (null? (fn "examples/dots" '() #:catalog '()))))
+(define native (guest-system #:host "native"))
+(test-equal "native constructor supplies a real boot target" #("/dev/vda") (target native))
+(test-assert "workstation supplies a native OS"
+  (operating-system? (workstation-system #:host "desk" #:file-systems '())))
+(test-assert "hardening adds services and preserves the target"
+  (let ((secure (hardened native)))
+    (and (equal? (target secure) (target native))
+         (> (length (operating-system-user-services secure))
+            (length (operating-system-user-services native))))))
+(test-error "cannot duplicate hardening" #t (hardened (hardened native)))
+(test-equal "inherited network is not guessed" "inherited (unverified)"
+  (assq-ref (topic (machine-index (machine #:host "test" #:system native)) "networking") 'input-policy))
+(test-equal "class policy is visible" "drop"
+  (assq-ref (topic (machine-index host) "networking") 'input-policy))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "contracts")
 (exit (zero? failures))
