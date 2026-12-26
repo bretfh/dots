@@ -458,4 +458,5 @@
                                    (cdr (command-line)) "home"))))))))
     (simple-service 'dots-explain home-files-service-type
                     `((,(string-append ".local/bin/" command) ,reader)
+                      (".local/share/dots/index.scm" ,data)
                       (".local/share/dots/help.sexp" ,cards)))))

@@ -17,7 +17,7 @@
   #:use-module (dots desktop theme base)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
-  #:export (profile-report machines-report desktop-report component-report generic-report
+  #:export (method-chain profile-report machines-report desktop-report component-report generic-report
             agent-fields question-generics reference-markdown lineage pick-machine pick-user))
 
 (define (name-of class) (symbol->string (class-name class)))
@@ -107,20 +107,25 @@
                     (map (lambda (p) (if (string? p) p (object->string p)))
                          (desktop-packages d)))))))
 
-(define (component-generics)
-  (let ((core (resolve-interface '(dots component))))
+(define (module-generics name)
+  (let ((core (resolve-interface name)))
     (filter-map (lambda (sym)
                   (let ((v (module-ref core sym)))
-                    (and (is-a? v <generic>)
+                    (and (not (eq? sym 'component-intents))
+                         (is-a? v <generic>)
                          (not (every (lambda (m) (is-a? m <accessor-method>))
                                      (generic-function-methods v)))
                          (cons sym v))))
                 (sort (module-map (lambda (sym _) sym) core)
                       (lambda (a b) (string<? (symbol->string a) (symbol->string b)))))))
 
+(define (component-generics) (module-generics '(dots component)))
+
 ;; Keep pair dispatch separate from single-component clauses.
 (define (question-generics)
   (append (component-generics)
+          (module-generics '(dots site machine))
+          (module-generics '(dots site user))
           (list (cons 'session-start session-start)
                 (cons 'open-editor open-editor))))
 
@@ -129,11 +134,11 @@
           (let ((s (method-specializers m)))
             (cond ((eq? g session-start) (equal? s (list <session> <component> <top>)))
                   ((eq? g open-editor) (equal? s (list <editor> <top>)))
-                  (else (eq? (car s) <component>)))))
+                  (else (and (pair? s) (memq (car s) (list <component> <machine> <user>)))))))
         (generic-function-methods g)))
 
 (define (method-doc m)
-  (or (procedure-documentation (method-procedure m)) 'null))
+  (or (and m (and=> (method-procedure m) procedure-documentation)) 'null))
 
 (define (specializer-names m)
   (let loop ((s (method-specializers m)) (acc '()))
@@ -184,9 +189,14 @@
                  (build? (built-text store obj))
                  (else `((unbuilt . ,(object->string obj)))))))))
 
+(define (method-chain generic . arguments)
+  "Return applicable methods in dispatch order, without calling GENERIC."
+  (map specializer-names (or (compute-applicable-methods generic arguments) '())))
+
 (define (decision g . args)
   "Report the most specific applicable method and its result."
-  `((on . ,(specializer-names (car (compute-applicable-methods g args))))
+  `((on . ,(car (apply method-chain g args)))
+    (methods . ,(list->vector (apply method-chain g args)))
     (command . ,(or (apply g args) 'null))))
 
 (define (component-report machines host user name build?)
@@ -256,7 +266,8 @@
                ", "))
 
 (define (default-doc g)
-  (procedure-documentation (method-procedure (default-method g))))
+  (let ((doc (method-doc (default-method g))))
+    (and (string? doc) doc)))
 
 (define (one-line text)
   (string-join (string-tokenize text (char-set-complement (char-set #\newline))) " "))

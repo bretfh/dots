@@ -424,3 +424,39 @@ console. Use =passwd ada= there and log out. Sign in as the selected user
 so elogind creates a real session. Check =herd status=, =dots-home explain
 picker= and the generated session files. A dry run or a successful derivation
 cannot tell you whether the compositor actually started its providers.
+
+* Explore a site from Guile
+From the checkout run =guix repl -L src=. In Emacs, connect Geiser to
+a Guile REPL with the same load path and evaluate these forms individually.
+Loading a site evaluates its Guile code.
+
+#+begin_src scheme
+(use-modules (dots))
+(define s (load-site "examples/site.scm"))
+(define m (select-machine s #:host "laptop"))
+(define u (select-user s #:host "laptop" #:user "ada"))
+(define d (user-components u m))
+(define editor (desktop-provider d 'editor))
+(component-name editor)                     ; emacs
+(desktop-source d 'editors)                 ; label, file and line
+(method-chain user-desktop u m)
+(method-chain open-editor editor (desktop-provider d 'terminal))
+#+end_src
+
+The editor dispatches first on =<emacs>= and then on =<editor>= if
+its method calls =next-method=. Inspect a method in Geiser with =M-.=
+on its generic, or use =dots explain user-desktop= to look up its contract.
+=select-home= and =select-system= return ordinary Guix values.
+
+To inspect what a build captured even after editing the site, use the
+store path printed by =dots build home=. This reads the data installed at
+=files/.local/share/dots/index.scm=. Older Homes may lack this file.
+
+#+begin_src sh
+home=$(bin/dots build home --site examples/agents)
+bin/dots --generation "$home" commands
+bin/dots --generation "$home" explain small
+#+end_src
+
+The MCP tool =snapshot= takes the same =generation= and optional topic
+=name=. Neither interface runs a program from the selected generation.

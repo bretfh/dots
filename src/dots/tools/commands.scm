@@ -5,7 +5,20 @@
   #:use-module (ice-9 match)
   #:use-module (srfi srfi-1)
   #:use-module (json)
-  #:export (command-plan command-report intent-report explain-report help-cards run-dots))
+  #:use-module (ice-9 regex)
+  #:export (generation-index command-plan command-report intent-report explain-report help-cards run-dots))
+
+(define (generation-index generation)
+  "Read the data file from a Guix Home output. Never load its modules or executables."
+  (unless (and (string? generation)
+               (string-match "^/gnu/store/[a-z0-9]{32}-[a-zA-Z0-9._+-]+$" generation)
+               (equal? generation (canonicalize-path generation)))
+    (error "expected a Guix Home store path" generation))
+  (let ((file (canonicalize-path
+               (string-append generation "/files/.local/share/dots/index.scm"))))
+    (unless (string-match "^/gnu/store/[a-z0-9]{32}-dots-index[.]scm$" file)
+      (error "missing Dots inspection data" generation))
+    (call-with-input-file file read)))
 
 (define (items t key)
   (vector->list (or (assq-ref t key) #())))

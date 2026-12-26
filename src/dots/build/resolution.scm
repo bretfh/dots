@@ -2,7 +2,7 @@
 ;;; objects it was asked about, never a hostname or a printed package name.
 (define-module (dots build resolution)
   #:use-module (srfi srfi-1)
-  #:export (site-root check-keywords with-resolution resolve resolution-answers))
+  #:export (declaration-file site-root check-keywords with-resolution resolve resolution-answers))
 
 (define current-answers (make-parameter #f))
 
@@ -39,3 +39,9 @@
         (error "expected keyword and value" rest))
       (when (memq (car rest) seen) (error "repeated keyword" (car rest)))
       (loop (cddr rest) (cons (car rest) seen)))))
+
+(define (declaration-file source)
+  "Normalize load-path-relative source locations while the site is on %load-path."
+  (or (and source (not (absolute-file-name? source))
+           (and=> (search-path %load-path source) canonicalize-path))
+      source))

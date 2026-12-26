@@ -24,6 +24,7 @@
   --preview  Print the proposed site.scm without creating files or directories.
 dots applications                 Preview server applications and their declarations
 dots init --server NAME --host HOST [--preview]
+dots --generation STORE-PATH commands | explain NAME | describe NAME | why PACKAGE
 dots commands [--json]             Show commands, bindings and availability by session
 dots explain NAME | describe NAME | why PACKAGE [--json]
 dots build home [--user LOGIN] [--host HOST]
@@ -160,7 +161,7 @@ Only init with --site can create a new site directory.
       (((and key (or "--example" "--run" "--serial" "--preview" "--desktop")) . tail)
        (when (assoc key opts) (error "repeated option" key))
        (loop tail (acons key #t opts) rest))
-      (((and key (or "--site" "--server" "--from" "--host" "--user" "--root")) value . tail)
+      (((and key (or "--site" "--server" "--from" "--host" "--user" "--root" "--generation")) value . tail)
        (when (or (assoc key opts) (string-prefix? "--" value))
          (error "invalid or repeated option" key))
        (loop tail (acons key value opts) rest))
@@ -197,8 +198,10 @@ Only init with --site can create a new site directory.
   (define serial? (assoc-ref opts "--serial"))
   (define destination (assoc-ref opts "--site"))
   (define init? (equal? command '("init")))
+  (define generation (assoc-ref opts "--generation"))
   (define root
-    (cond (example? (join framework "examples"))
+    (cond (generation #f)
+          (example? (join framework "examples"))
           ((member command '(("applications") ("help") ("--help") ())) #f)
           (else (site-directory (or destination (getenv "DOTS_SITE") (getcwd))
                                 (and init? destination)))))
@@ -214,6 +217,10 @@ Only init with --site can create a new site directory.
   (define host (assoc-ref opts "--host"))
   (define login (assoc-ref opts "--user"))
   (define pin (assoc-ref opts "--root"))
+  (when (and generation
+             (or (> (length opts) 1) (null? command)
+                 (not (member (car command) '("commands" "intents" "explain" "describe" "why")))))
+    (error "--generation takes one store path and an inspection command"))
   (when (and (or pin example? run? serial?) (not (equal? command '("build" "vm"))))
     (error "--root, --example, --run and --serial are for build vm"))
   (when (and serial? (not run?)) (error "--serial requires --run"))
@@ -250,6 +257,8 @@ Only init with --site can create a new site directory.
     (("mcp")
      (apply execlp "guix" "guix" "repl" "--" (join framework "mcp/server.scm")
             framework "--site" root dirs))
-    (((or "explain" "describe" "why" "commands" "intents") . _) (inspect root command))
+    (((or "explain" "describe" "why" "commands" "intents") . _)
+     (if generation (run-dots (generation-index generation) command "home")
+         (inspect root command)))
     ((or () ("help") ("--help")) (display usage) 0)
     (_ (display usage (current-error-port)) 2)))

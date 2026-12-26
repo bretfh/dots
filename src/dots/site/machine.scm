@@ -91,6 +91,7 @@
 
 (define-generic machine-session-packages)
 (define-method (machine-session-packages (m <machine>))
+  "Return the graphical login packages required by members of M."
   (if (home-only? m) '() (collect-session-packages m)))
 
 (define (machine-desktops m)
@@ -124,6 +125,7 @@
 (define-method (machine-locale (m <machine>))
   (if (system-base m) (operating-system-locale (system-base m)) "en_US.utf8"))
 (define-method (machine-timezone (m <machine>))
+  "Choose a timezone when constructing a new OS. An inherited OS keeps its own timezone."
   (if (system-base m) (operating-system-timezone (system-base m)) "Etc/UTC"))
 (define-method (machine-keyboard      (m <machine>)) in:%default-keyboard)
 (define-method (machine-kernel (m <machine>))
@@ -134,6 +136,7 @@
 (define-method (machine-swap-devices  (m <machine>)) '())
 (define-method (machine-users (m <machine>)) (declared-users m))
 (define-method (machine-packages (m <machine>))
+  "Return package requests contributed to the System on M."
   (delete-duplicates
    (append (resolve machine-session-packages m)
            (resolve-packages (append-map component-packages (resolve machine-applications m)))
@@ -204,6 +207,7 @@
             provided)))
 
 (define-method (machine-services (m <machine>))
+  "Return System service contributions for M, including those from user sessions."
   (let ((base (append (extra-services m)
                       (machine-desktop-services m)
                       (cond ((system-base m) (operating-system-user-services (system-base m)))

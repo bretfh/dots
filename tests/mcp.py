@@ -40,3 +40,15 @@ assert editor["argument"] == "a file.org"
 report = json.loads(subprocess.check_output([cli, "commands", "--json", "--site", site], env=env))
 assert report["commands"] == commands["commands"]
 print("Site CLI and MCP agree on commands, selection and arguments")
+
+home = subprocess.check_output([cli, "build", "home", "--site", site], env=env, text=True).strip()
+snapshot = json.loads(subprocess.check_output(
+    [cli, "--generation", home, "commands", "--json"], env=env))
+request = {"jsonrpc": "2.0", "method": "tools/call", "id": 100,
+           "params": {"name": "snapshot", "arguments": {"generation": home}}}
+reply = json.loads(subprocess.check_output([cli, "mcp", "--site", site],
+                   input=json.dumps(request) + "\n", env=env, text=True))["result"]
+assert not reply.get("isError"), reply
+built = json.loads(reply["content"][0]["text"])
+assert snapshot["commands"] == built["commands"] == commands["commands"]
+print("Built Home, checkout and MCP agree on the selected commands")

@@ -116,6 +116,10 @@
    (machine #:host "test" #:class <guest>
             #:users (list (member-of-session "first")
                           (user #:name "second" #:desktop (desktop (session conflicting)))))))
+(test-equal "actual GOOPS dispatch order" '(#("<other>") #("<machine>"))
+  (method-chain machine-timezone inherited))
+(test-assert "Home methods are discoverable"
+  (string? (assq-ref (topic index "user-desktop") 'doc)))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "contracts")
 (exit (zero? failures))

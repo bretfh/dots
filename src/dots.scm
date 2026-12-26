@@ -1,5 +1,6 @@
 ;;; The public site API and an optional desktop usable on stock Guix.
 (define-module (dots)
+  #:use-module ((dots tools methods) #:select (method-chain))
   #:use-module (dots build home)
   #:use-module (dots build vm)
   #:use-module (dots site services crash)
@@ -46,7 +47,7 @@
   #:use-module (dots desktop defaults)
   #:use-module (dots desktop picker wofi)
   #:export (server-examples)
-  #:re-export (guix-publish jellyfin default-desktop wofi intent intent? intent-name intent-description intent-command
+  #:re-export (method-chain guix-publish jellyfin default-desktop wofi intent intent? intent-name intent-description intent-command
                intent-requires intent-file? intent-unavailable intent-native? intent-argument intent-choices intent-prefix intent-scope
                component-intents desktop-intents
                component-commands desktop-commands user-remaps

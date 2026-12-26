@@ -264,13 +264,7 @@
                   clause))))))
       (define (origin clause)
         (let* ((loc (or (syntax-source clause) (syntax-source stx) '()))
-               ;; Guix can report a load-path-relative name for a file
-               ;; target and an absolute name for the same -e expression.
-               (source (assq-ref loc 'filename))
-               (file (or (and source (not (absolute-file-name? source))
-                              (and=> (search-path %load-path source)
-                                     canonicalize-path))
-                         source))
+               (file (declaration-file (assq-ref loc 'filename)))
                (line (assq-ref loc 'line)))
           (list (field clause) label file (and line (1+ line)))))
       (let ((keys (map field clauses)))

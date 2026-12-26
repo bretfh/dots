@@ -131,3 +131,9 @@ echo 'Preview, new desktop and portable site checks passed'
 "$cli" commands --site relocated | grep -F 'open-editor  emacs  emacs'
 "$generated/files/.local/bin/dots-home" commands --json | grep -F '"commands"'
 XDG_CURRENT_DESKTOP=niri "$generated/files/.local/bin/dots-home" run --dry-run open-editor -- 'notes with spaces.org' | grep -F 'notes with spaces.org'
+
+# A generation can be inspected even if the editable site cannot load.
+"$generated/files/.local/bin/dots-home" commands --json >installed.json
+DOTS_SITE=/nonexistent "$cli" --generation "$generated" commands --json >snapshot.json
+cmp installed.json snapshot.json
+if "$cli" --generation "$generated" run open-terminal; then exit 1; fi

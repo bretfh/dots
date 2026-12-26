@@ -114,7 +114,7 @@
     (syntax-case stx ()
       ((_ arg ...)
        (let* ((loc (or (syntax-source stx) '()))
-              (file (assq-ref loc 'filename))
+              (file (declaration-file (assq-ref loc 'filename)))
               (line (assq-ref loc 'line)))
          (with-syntax ((source (datum->syntax stx (list 'user file (and line (1+ line))))))
            #'(%user #:source 'source arg ...))))
@@ -153,9 +153,11 @@ explicit list, discover the same registered inputs as a files-only user."
 (define-generic user-dots)
 (define-method (user-dots (u <user>) m) (file-root u))
 (define-method (user-desktop (u <user>) m)
+  "Return the declared desktop with its asset root, or #f for a headless Home."
   (with-assets (desk u) (resolve user-dots u m)))
 
 (define-method (user-components (u <user>) m)
+  "Compose the programs and agent resources of this user on M."
   (let* ((base (compose-home (resolve user-desktop u m) (additions u) (resolve user-dots u m)))
          (tools (user-agent-tools u))
          (d (if tools (tools base m) base)))
@@ -185,12 +187,14 @@ explicit list, discover the same registered inputs as a files-only user."
                               (if (null? files) '() (list (list 'config '() files)))))))
 
 (define-method (user-packages (u <user>) m)
+  "Return package requests contributed to this Home on M."
   (let ((d (resolve user-components u m))
         (specs (append-map second (resolve user-file-plans u m))))
     (resolve-packages
      (append (group-packages (resolve user-package-groups u m)) (extra-packages u) (if d (desktop-packages d) '()) specs))))
 
 (define-method (user-services (u <user>) m)
+  "Return Guix Home services, including file imports and Shepherd definitions."
   (let* ((d (resolve user-components u m))
          (files (imported-config-files (resolve user-dots u m) (resolve user-file-plans u m))))
     (append

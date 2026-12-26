@@ -231,6 +231,10 @@
     ("intents"
      "List the selected user's operations by session in the checkout. Does not run them."
      ,(apply props where))
+    ("snapshot"
+     "Read a built Home without evaluating the site. Omit name for its commands."
+     ,(required (props '("generation" "string" "Home store path from build")
+                       '("name" "string" "Optional topic to explain")) "generation"))
     ("explain"
      "Trace a choice to its declaration, shortcuts, services and files, or look up a direct package owner, profile, class or question in the checkout."
      ,(required (apply props (append where '(("name" "string" "e.g. editor, emacs-pgtk, gaming, or ~/.config/niri/config.kdl")))) "name"))
@@ -265,6 +269,12 @@
   (match name
     ((or "machines" "desktop" "component" "question" "explain" "commands" "intents" "plan-command") (query name args))
     ("build" (build args))
+    ("snapshot"
+     (let ((index ((@ (dots tools commands) generation-index) (arg args "generation" #f)))
+           (topic (arg args "name" #f)))
+       (values #f (scm->json-string
+                   (if topic ((@ (dots tools commands) explain-report) index topic)
+                       ((@ (dots tools commands) command-report) index))))))
     ("diff" (diff args))
     ("try" (try args))
     ("generations" (generations args))
