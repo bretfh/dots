@@ -1,0 +1,94 @@
+#+title: Dots implementation and release plan
+#+options: num:nil toc:2
+#+todo: TODO NEXT | DONE
+
+* Goal
+A person starts with one =site.scm= and =(use-modules (dots))=. They
+can bring existing files, add an application or session, inspect the
+result from =guix repl= and build a disposable machine. A developer can
+extend the same objects from their site with ordinary GOOPS methods.
+
+This is the work list for the review of =db91751=. Mark a stage DONE
+only after its checks pass. Keep the tests executable in the repository
+and record the verification outcome below.
+
+* Ownership
+| Question | Authority |
+|----------+-----------|
+| What did the site choose and where? | Guile objects, GOOPS dispatch and declaration locations |
+| What will Guix build? | Native operating-system and home-environment values |
+| What was built? | Store outputs and a generation-specific inspection snapshot |
+| What is running? | Shepherd, the current session and the programs themselves |
+
+A machine names a target and its members. Home contributions work without
+a desktop. A session selects providers for graphical roles. Applications
+and integrated sessions may also require System services. Guix owns files,
+packages and generations. The CLI, MCP and graphical help present the same
+answers. Loading editable Scheme is code execution.
+
+* Work [0/8]
+** NEXT 1. Reproduce the failures
+- [ ] Compare actual boot targets, timezone and packages with reports,
+  including an inherited OS and a server without a user.
+- [ ] Reproduce the environment-only diff, lost instructions, shared
+  command collision, reversed session order and session editor mismatch.
+- [ ] Cover discovery, agent permissions, component service ownership
+  and remaps independently of gaming.
+** TODO 2. Inspect the values Guix consumes
+- [ ] Share System inspection with userless machines and Home snapshots.
+  Preserve declaration provenance separately from effective values.
+- [ ] Compare the generation root, environment, activation, service inputs,
+  file links and package identities. Report unclassified changes.
+- [ ] Distinguish trusted site evaluation from reading a built snapshot.
+** TODO 3. Simplify machine construction
+- [ ] Define precedence for an existing OS and class policy. Remove silent
+  overrides. Offer stock guest, workstation and hardening transformations.
+- [ ] Keep ordinary Guix entry points and check policies on both paths.
+** TODO 4. Separate Home, session and System
+- [ ] Compose files, agents, models, services and applications without
+  graphical state. Resolve session environment, keys and startup per provider.
+- [ ] Include System requirements of integrated sessions once per machine.
+  Check a shared session with two accounts and reject conflicts.
+** TODO 5. Commands and optional modes
+- [ ] Give an operation one identity, argument contract and context.
+  Resolve bindings by identity, reject ambiguous names before execution
+  and keep Home operations independent of session order.
+- [ ] Offer independent remaps and compatible modes, required and optional
+  effects, shared ownership and rollback. Keep migration aliases.
+** TODO 6. Make Guile the exploration interface
+- [ ] Document generics, applicable methods and source lookup. Demonstrate
+  real site exploration from Guile and Geiser.
+- [ ] Check agreement between the REPL, CLI, MCP, reference and installed
+  snapshot. Expose a way to inspect an explicitly selected generation.
+** TODO 7. Adopt the public API
+- [ ] Preserve user instructions when adding site tools. Render selections
+  per client. Avoid implicit approval of editable code.
+- [ ] Use component file contracts for Emacs Lisp trees. Keep import
+  selection stable as public exports change. Preserve personal defaults.
+- [ ] Migrate the independent site and exercise it against a built channel.
+** TODO 8. Release verification
+- [ ] Align module names with responsibilities and reconcile the guides,
+  examples, skill and package entry points. Preserve one-import usage.
+- [ ] Run stock Guix, compiled channel, MCP and generation comparisons.
+- [ ] Boot minimal, headless, graphical, agent, multi-user and server cases.
+  Build the four personal Homes and Systems and boot their test VMs.
+- [ ] Check graphical interaction, remapping, service recovery and local
+  inference. Review the final changes against the regressions.
+
+* Build and review
+Run from the checkout with Guix available. The independent site supplies
+its own pinned dependencies. A build is separate from a switch.
+
+#+begin_src sh
+guix repl -L src
+sh tests/check.sh --build
+python3 tests/mcp.py
+python3 tests/vm.py
+bin/dots build home --site ~/mydots --host demo --user guest
+bin/dots build vm --site ~/mydots --host demo --user guest
+#+end_src
+
+* Verification record
+Record the tested revision or commit range, checks and outstanding items
+here. Physical login, device checks and rollback on the running machine
+belong to the owner after review. Publication is separate.
