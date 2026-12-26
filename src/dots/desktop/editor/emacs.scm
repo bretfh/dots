@@ -77,12 +77,14 @@ explicitly so a second compositor cannot send frames to the first socket."
 
 (define-component emacs <editor>
   #:slots ((package #:init-keyword #:package #:init-value emacs-pgtk #:getter editor-package)
+           (starter? #:init-keyword #:starter? #:init-value #t #:getter starter?)
            (daemon? #:init-keyword #:daemon? #:init-value #f #:getter daemon?)
            (theme? #:init-keyword #:theme? #:init-value #f #:getter themed?)
            (extensions #:init-keyword #:extensions #:init-value '() #:getter extensions)
            (grammars #:init-keyword #:grammars #:init-value '() #:getter grammars)
            (tools #:init-keyword #:tools #:init-value '() #:getter tools))
-  (inputs (c) (config-inputs c #:files '("early-init.el" "init.el" "theme.el")))
+  (inputs (c) (config-inputs c #:files '("early-init.el" "init.el" "theme.el")
+                             #:trees '(("lisp" ".el"))))
   (description (c)
     (if (daemon? c) "Open frames on the user's Emacs daemon." "Open files in Emacs."))
   (intents (c d)
@@ -105,9 +107,7 @@ explicitly so a second compositor cannot send frames to the first socket."
      ((daemon? c)
       (list (simple-service 'emacs-daemon home-shepherd-service-type
                             (home-emacs-daemon-shepherd-service (editor-package c)))))
-     ;; Only the standard desktop instance opts in. The editor constructor
-     ;; and independent file imports leave all configuration to the site.
-     ((eq? c emacs)
+     ((starter? c)
       (list (simple-service 'emacs-starter home-profile-service-type
                             (list emacs-starter))))
      (else '())))
@@ -125,7 +125,7 @@ exec herd restart emacs-daemon
 ")))
          '()))))
 
-(define vanilla-emacs (make <emacs>))
+(define vanilla-emacs (make <emacs> #:starter? #f))
 
 (define-method (open-editor (editor <emacs>) terminal)
   (if (daemon? editor) "emacsclient -c -n" (component-launch editor)))

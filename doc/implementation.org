@@ -26,7 +26,7 @@ and integrated sessions may also require System services. Guix owns files,
 packages and generations. The CLI, MCP and graphical help present the same
 answers. Loading editable Scheme is code execution.
 
-* Work [6/8]
+* Work [7/8]
 ** DONE 1. Reproduce the failures
 - [X] Compare actual boot targets, timezone and packages with reports,
   including an inherited OS and a server without a user.
@@ -60,13 +60,13 @@ answers. Loading editable Scheme is code execution.
   real site exploration from Guile and Geiser.
 - [X] Check agreement between the REPL, CLI, MCP, reference and installed
   snapshot. Expose a way to inspect an explicitly selected generation.
-** NEXT 7. Adopt the public API
-- [ ] Preserve user instructions when adding site tools. Render selections
+** DONE 7. Adopt the public API
+- [X] Preserve user instructions when adding site tools. Render selections
   per client. Avoid implicit approval of editable code.
-- [ ] Use component file contracts for Emacs Lisp trees. Keep import
+- [X] Use component file contracts for Emacs Lisp trees. Keep import
   selection stable as public exports change. Preserve personal defaults.
-- [ ] Migrate the independent site and exercise it against a built channel.
-** TODO 8. Release verification
+- [X] Migrate the independent site and exercise it against a built channel.
+** NEXT 8. Release verification
 - [ ] Align module names with responsibilities and reconcile the guides,
   examples, skill and package entry points. Preserve one-import usage.
 - [ ] Run stock Guix, compiled channel, MCP and generation comparisons.
@@ -104,3 +104,5 @@ belong to the owner after review. Publication is separate.
 - Stage 5 :: One command record and generic cover new declarations and legacy intents. Both orderings and cross-scope collision tests pass. All 62 runtime checks pass, including shared effects, failed transitions, display ownership and rollback. The independent site passes all 29 checks.
 
 - Stage 6 :: Verified the guide forms with guix repl. Method chains, user and machine questions are inspectable. The compiled Home snapshot, editable site, MCP and CLI command sets agree, including absolute declaration locations.
+
+- Stage 7 :: The independent site uses the Emacs Lisp tree contract and a gaming mode with optional awake. Both opted-in and opted-out clients retain site instructions in an actual Home build. The compiled channel passes all 29 independent acceptance checks. All four Homes and Systems build.

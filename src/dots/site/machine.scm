@@ -49,7 +49,9 @@
   (address #:init-keyword #:address #:init-value #f #:getter machine-address))
 
 (define-generic machine-host-name)
-(define-method (machine-host-name (m <machine>)) (declared-host m))
+(define-method (machine-host-name (m <machine>))
+  "Return the host name used to select this machine."
+  (declared-host m))
 
 (define (home-only? m)
   "A site may define a Home before choosing an OS or a hardware class."
@@ -81,12 +83,15 @@
 (define-generic machine-firmware)
 (define-generic machine-bootloader)
 (define-method (machine-bootloader (m <machine>))
+  "Choose the bootloader configuration when creating an OS."
   (and (system-base m) (operating-system-bootloader (system-base m))))
 (define-generic machine-file-systems)
 (define-generic machine-swap-devices)
 (define-generic machine-users)
 (define-generic machine-package-groups)
-(define-method (machine-package-groups (m <machine>)) '())
+(define-method (machine-package-groups (m <machine>))
+  "Group System packages by the reason they were requested."
+  '())
 (define-generic machine-packages)
 
 (define-generic machine-session-packages)
@@ -123,18 +128,32 @@
 (define-generic machine-firewall)
 
 (define-method (machine-locale (m <machine>))
+  "Select the system locale when constructing a new OS."
   (if (system-base m) (operating-system-locale (system-base m)) "en_US.utf8"))
 (define-method (machine-timezone (m <machine>))
   "Choose a timezone when constructing a new OS. An inherited OS keeps its own timezone."
   (if (system-base m) (operating-system-timezone (system-base m)) "Etc/UTC"))
-(define-method (machine-keyboard      (m <machine>)) in:%default-keyboard)
+(define-method (machine-keyboard      (m <machine>))
+  "Return the keyboard layout for the console and bootloader."
+  in:%default-keyboard)
 (define-method (machine-kernel (m <machine>))
+  "Return the kernel package for a new OS."
   (if (system-base m) (operating-system-kernel (system-base m)) linux-libre))
-(define-method (machine-initrd        (m <machine>)) base-initrd)
-(define-method (machine-firmware      (m <machine>)) %base-firmware)
-(define-method (machine-file-systems  (m <machine>)) '())
-(define-method (machine-swap-devices  (m <machine>)) '())
-(define-method (machine-users (m <machine>)) (declared-users m))
+(define-method (machine-initrd        (m <machine>))
+  "Choose the procedure that builds the initial RAM disk."
+  base-initrd)
+(define-method (machine-firmware      (m <machine>))
+  "Return firmware packages needed to boot a new OS."
+  %base-firmware)
+(define-method (machine-file-systems  (m <machine>))
+  "Return file-system records to mount on a newly constructed OS."
+  '())
+(define-method (machine-swap-devices  (m <machine>))
+  "Return swap devices for a new OS."
+  '())
+(define-method (machine-users (m <machine>))
+  "Return the accounts declared on this machine."
+  (declared-users m))
 (define-method (machine-packages (m <machine>))
   "Return package requests contributed to the System on M."
   (delete-duplicates
@@ -215,9 +234,15 @@
                             ((home-only? m) '())
                             (else %base-services)))))
     (append (application-services m base) base)))
-(define-method (machine-name-service-switch (m <machine>)) %mdns-host-lookup-nss)
-(define-method (machine-kernel-arguments    (m <machine>)) '())
-(define-method (machine-firewall            (m <machine>)) '())
+(define-method (machine-name-service-switch (m <machine>))
+  "Choose how a new OS resolves host and account names."
+  %mdns-host-lookup-nss)
+(define-method (machine-kernel-arguments    (m <machine>))
+  "Return additional kernel arguments for a new OS."
+  '())
+(define-method (machine-firewall            (m <machine>))
+  "Return explicit access rules for the machine input policy."
+  '())
 
 (define-method (machine-ssh (m <machine>))
   "How `guix deploy' reaches M."
@@ -230,6 +255,7 @@
 ;;; already provide are declared here; a machine adds any its own services
 ;;; require.
 (define-method (machine-groups (m <machine>))
+  "Return additional System groups for local accounts."
   (let ((base (map user-group-name %base-groups)))
     (filter-map (lambda (n)
                   (and (not (member n base))

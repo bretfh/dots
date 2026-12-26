@@ -29,6 +29,7 @@ build() {
   files=$out/files
   diff -r before dots
   cmp "$files/.config/emacs/init.el" dots/emacs/init.el
+  cmp "$files/.config/emacs/lisp/helper.el" dots/emacs/lisp/helper.el
   cmp "$files/.config/vim/vimrc" dots/vim/.config/vim/vimrc
   test ! -e "$files/.config/emacs/init.el~"
   test ! -e "$files/.config/emacs/lisp/secrets.el"

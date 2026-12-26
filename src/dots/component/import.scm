@@ -26,17 +26,19 @@
 (define (entries root)
   (scandir root (lambda (name) (not (member name '("." ".." ".git"))))))
 
-(define* (discover-programs root #:optional (selected '()))
-  "Match public components and selected site instances without loading site data."
-  (define public (resolve-interface '(dots)))
+(define (import-catalog)
+  ;; Resolve after loading the components, which use config-inputs below.
+  (list (@ (dots desktop editor emacs) emacs)
+        (@ (dots desktop editor vim) vim)
+        (@ (dots desktop terminal wezterm) wezterm)))
+
+(define* (discover-programs root #:optional (selected '()) #:key (catalog (import-catalog)))
+  "Match declared instances first, then only the supported import catalog."
+  (define candidates (append selected catalog))
   (filter-map
    (lambda (name)
-     (let* ((key (string->symbol name))
-            (local (find (lambda (c) (eq? key (component-name c))) selected))
-            (binding (module-variable public key))
-            (c (or local (and binding (variable-ref binding)))))
-       (and (is-a? c <component>) (eq? key (component-name c))
-            (component-inputs c) c)))
+     (let ((c (find (lambda (c) (string=? name (component-directory c))) candidates)))
+       (and c (component-inputs c) c)))
    (let* ((names (entries root))
           (declared (map (compose symbol->string component-name) selected)))
      (append (lset-intersection string=? declared names)

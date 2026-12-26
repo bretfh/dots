@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 root = Path(__file__).resolve().parents[1]
 site = root / "examples/agents"
@@ -52,3 +53,21 @@ assert not reply.get("isError"), reply
 built = json.loads(reply["content"][0]["text"])
 assert snapshot["commands"] == built["commands"] == commands["commands"]
 print("Built Home, checkout and MCP agree on the selected commands")
+
+# Both clients keep the owner's instructions. Only the participating one
+# receives generated instructions. Build through the same Guix entry point.
+with tempfile.TemporaryDirectory(prefix="dots-instructions-") as tmp:
+    Path(tmp, "site.scm").write_text("""(use-modules (dots) (guix gexp))
+(define guest
+  (user #:name "guest"
+        #:desktop (desktop (instructions (plain-file "notes.md" "Local site rules.")))
+        #:agents (list claude-code (agent qwen-code #:servers '() #:skills '()))
+        #:agent-tools (site-tools)))
+(site #:machines (list (machine #:host "demo" #:users (list guest))))
+""")
+    output = subprocess.check_output([cli, "build", "home", "--site", tmp], env=env, text=True)
+    files = Path(output.strip()) / "files"
+    assigned = (files / ".claude/CLAUDE.md").read_text()
+    assert assigned.startswith("Local site rules.\n\n") and tmp in assigned
+    assert (files / ".qwen/QWEN.md").read_text() == "Local site rules."
+print("Site instructions survive both opt-in and opt-out")

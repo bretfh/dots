@@ -63,7 +63,9 @@
   (delete-duplicates (append-map cdr groups)))
 
 (define-generic user-package-groups)
-(define-method (user-package-groups (u <user>) m) '())
+(define-method (user-package-groups (u <user>) m)
+  "Group Home packages by the reason they were requested."
+  '())
 (define-generic user-packages)
 (define-generic user-services)
 (define-generic user-desktop)
@@ -73,14 +75,24 @@
 
 ;;; Everything a user is asked takes the machine, so one user can differ
 ;;; across the machines that carry it -- dispatch on (user, machine).
-(define-method (user-primary-group  (u <user>) m) "users")
-(define-method (user-groups         (u <user>) m) '())
-(define-method (user-comment        (u <user>) m) "")
+(define-method (user-primary-group  (u <user>) m)
+  "Name the account's primary group."
+  "users")
+(define-method (user-groups         (u <user>) m)
+  "Return supplementary groups for the login account on M."
+  '())
+(define-method (user-comment        (u <user>) m)
+  "Return the comment field for the login account."
+  "")
 (define-method (user-shell          (u <user>) m)
+  "Return the executable used as the login shell."
   (shell-program (car (resolve user-shells u m))))
 (define-method (user-home-directory (u <user>) m)
+  "Return the absolute path shared by the account and Guix Home."
   (string-append "/home/" (user-name u)))
-(define-method (user-shells         (u <user>) m) (list bash))
+(define-method (user-shells         (u <user>) m)
+  "Return configured shells in preference order. The first supplies the login shell."
+  (list bash))
 
 (define (user->account u m)
   (user-account
@@ -151,7 +163,9 @@ explicit list, discover the same registered inputs as a files-only user."
           #:packages packages #:services services)))
 
 (define-generic user-dots)
-(define-method (user-dots (u <user>) m) (file-root u))
+(define-method (user-dots (u <user>) m)
+  "Return the root directory of this account's configuration inputs, or #f."
+  (file-root u))
 (define-method (user-desktop (u <user>) m)
   "Return the declared desktop with its asset root, or #f for a headless Home."
   (with-assets (desk u) (resolve user-dots u m)))
@@ -205,6 +219,7 @@ explicit list, discover the same registered inputs as a files-only user."
      (extra-services u))))
 
 (define-method (user-environment (u <user>) m)
+  "Return the shell environment for this account on M."
   (let ((d (resolve user-components u m)))
     (environment (paths '("$HOME/.local/bin"))
                  (variables (if d (desktop-environment d) '()))

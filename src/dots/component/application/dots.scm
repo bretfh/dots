@@ -55,6 +55,20 @@ Capture the site directory while loading site.scm, before selecting a machine."
      (extend-home base #:applications (cons site-cli (desktop-applications base)))
      #:root root #:machines (list machine) #:notes notes #:skills skills #:servers servers)))
 
+(define (combine-instructions site generated)
+  "Preserve personal instructions even for a client that declines site tools."
+  (cond ((not site) generated)
+        ((not generated) site)
+        (else
+         (computed-file "agent-instructions.md"
+           #~(begin
+               (use-modules (ice-9 textual-ports))
+               (call-with-output-file #$output
+                 (lambda (out)
+                   (display (call-with-input-file #$site get-string-all) out)
+                   (display "\n\n" out)
+                   (display (call-with-input-file #$generated get-string-all) out))))))))
+
 (define* (with-site-tools d #:key root machines notes (skills '()) (servers '()))
   "Extend D with inspection of ROOT, the site's notes and optional extra tools."
   (let ((framework (framework-root)))
@@ -65,9 +79,11 @@ Capture the site directory while loading site.scm, before selecting a machine."
      #:instructions
      (lambda (client home)
        (let ((selected (agent-skills client home)))
-         (and (member "dots" (map skill-name selected))
-              (member "dots" (map mcp-server-name (agent-servers client home)))
-              (dots-instructions root #:framework framework #:skills selected))))
+         (combine-instructions
+          (agent-instructions client d)
+          (and (member "dots" (map skill-name selected))
+               (member "dots" (map mcp-server-name (agent-servers client home)))
+               (dots-instructions root #:framework framework #:skills selected)))))
      #:servers (append (declared-servers d)
                        (list (dots-server framework #:site root
                                           #:load-dirs (site-load-dirs)))
