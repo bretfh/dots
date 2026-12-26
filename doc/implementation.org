@@ -26,15 +26,15 @@ and integrated sessions may also require System services. Guix owns files,
 packages and generations. The CLI, MCP and graphical help present the same
 answers. Loading editable Scheme is code execution.
 
-* Work [0/8]
-** NEXT 1. Reproduce the failures
-- [ ] Compare actual boot targets, timezone and packages with reports,
+* Work [1/8]
+** DONE 1. Reproduce the failures
+- [X] Compare actual boot targets, timezone and packages with reports,
   including an inherited OS and a server without a user.
-- [ ] Reproduce the environment-only diff, lost instructions, shared
+- [X] Reproduce the environment-only diff, lost instructions, shared
   command collision, reversed session order and session editor mismatch.
-- [ ] Cover discovery, agent permissions, component service ownership
+- [X] Cover discovery, agent permissions, component service ownership
   and remaps independently of gaming.
-** TODO 2. Inspect the values Guix consumes
+** NEXT 2. Inspect the values Guix consumes
 - [ ] Share System inspection with userless machines and Home snapshots.
   Preserve declaration provenance separately from effective values.
 - [ ] Compare the generation root, environment, activation, service inputs,
@@ -92,3 +92,5 @@ bin/dots build vm --site ~/mydots --host demo --user guest
 Record the tested revision or commit range, checks and outstanding items
 here. Physical login, device checks and rollback on the running machine
 belong to the owner after review. Publication is separate.
+
+- Stage 1 :: Reproduced the original failures in tests/contracts.scm and tests/generation.sh. Additional checks describe the session, remap and discovery interfaces.
