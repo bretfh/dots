@@ -353,7 +353,7 @@ Apply once to a native OS. RULES are explicit inbound exceptions."
   (delete-duplicates
    (append-map (lambda (u)
                  (let ((d (resolve user-components u m)))
-                   (if d (profile-udev-rules d) '())))
+                   (profile-udev-rules d (user-remaps u))))
                (resolve machine-users m))))
 
 (define (machine-desktop-services m)

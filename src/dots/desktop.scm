@@ -21,7 +21,7 @@
             agent-servers agent-skills agent-models agent-instructions
             declared-skills declared-servers
             desktop-home-files desktop-etc-files desktop-asset desktop-assets
-            editor-intent desktop-intents desktop-actions desktop-autostarts desktop-pam desktop-config-files desktop-environment
+            editor-intent desktop-intents desktop-commands role-command-name desktop-actions desktop-autostarts desktop-pam desktop-config-files desktop-environment
             desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-keyboard
             desktop-layers desktop-login-script desktop-packages desktop-reload-command
             desktop-services desktop-sessions desktop-theme desktop-themes desktop-models
@@ -250,11 +250,12 @@
         (if (eq? key 'session) 'compositors (assq-ref %role-fields key)))
       (define (field clause)
         (let ((key (car (syntax->datum clause))))
-          (or (role-field key) key)))
+          (or (role-field key) (and (eq? key 'modes) 'profiles) key)))
       (define (lower clause)
         (syntax-case clause ()
           ((key value ...)
            (case (syntax->datum #'key)
+             ((modes) #'(profiles value ...))
              ((mcp-servers) #'(server-inputs value ...))
              ((skills) #'(skill-inputs value ...))
              (else
@@ -490,7 +491,7 @@ alternative keeps its config and switching to it is a one-line change."
                   #:command (and exec (string-append exec " " (component-launch c)))
                   #:unavailable (and (not exec) "A terminal is required.")))))
 
-(define (desktop-intents d)
+(define (desktop-commands d)
   "Pairs of provider and intent for this session. Alternatives have no authority
 to override the selected provider. Reject duplicate names before rendering."
   (let ((seen '()))
@@ -498,20 +499,24 @@ to override the selected provider. Reject duplicate names before rendering."
      (lambda (c)
        (map (lambda (i)
               (let ((name (intent-name i)))
-                (when (memq name seen) (error "duplicate intent in session" name))
+                (when (memq name seen) (error "duplicate command in session" name))
                 (set! seen (cons name seen))
                 (cons c i)))
             (resolve component-intents c d)))
      (desktop-primaries d))))
 
+(define desktop-intents desktop-commands)
+
+(define (role-command-name role)
+  (assq-ref '((terminal . open-terminal) (picker . pick-application)
+              (editor . open-editor) (lock . lock-screen) (agent . open-agent)) role))
+
 (define (desktop-actions d)
   "Common launch actions. A session translates Mod into its native modifier."
-  (define (binding role chord name)
-    (list role chord (role-command d role name)))
-  (list (binding 'terminal "Mod+Return" 'open-terminal)
-        (binding 'picker "Mod+D" 'pick-application)
-        (binding 'editor "Mod+E" 'open-editor)
-        (binding 'lock "Mod+Escape" 'lock-screen)))
+  (define (binding role chord)
+    (list role chord (role-command d role (role-command-name role))))
+  (list (binding 'terminal "Mod+Return") (binding 'picker "Mod+D")
+        (binding 'editor "Mod+E") (binding 'lock "Mod+Escape")))
 
 (define (desktop-autostarts d)
   "The commands the compositor spawns at session start, in role order."

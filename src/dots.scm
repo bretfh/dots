@@ -7,6 +7,7 @@
   #:use-module (dots site)
   #:use-module (dots site user)
   #:use-module (dots site machine)
+  #:use-module (dots command)
   #:use-module (dots component intent)
   #:use-module (dots component)
   #:use-module (dots desktop)
@@ -48,9 +49,14 @@
   #:re-export (guix-publish jellyfin default-desktop wofi intent intent? intent-name intent-description intent-command
                intent-requires intent-file? intent-unavailable intent-native? intent-argument intent-choices intent-prefix intent-scope
                component-intents desktop-intents
+               component-commands desktop-commands user-remaps
+               command command? command-name command-description
+               command-invocation command-requires command-file? command-unavailable
+               command-native? command-argument command-choices command-prefix
+               command-scope
                ef-dream niri sway <sway> waybar <waybar> eww <eww> eww-style <swaybg> fuzzel mako gtk gtklock swaybg
                swayidle <swayidle> alacritty wezterm <wezterm> emacs vanilla-emacs <emacs> vim bash fish zsh
-               keyboard profile remap profile-effect model mcp-server skill
+               keyboard mode mode? mode-name mode-effect profile remap profile-effect model mcp-server skill
                agent claude-code qwen-code codex system-codex site-tools
                with-site-tools site-update-scripts project-store-skill crash-skill
                agent-servers agent-models agent-skills

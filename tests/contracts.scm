@@ -27,8 +27,8 @@
   (assq-ref (topic index "demo") 'timezone))
 (define-component extra-picker <picker>
   (packages (c) '("hello"))
-  (intents (c d)
-    (cons (intent #:name 'refresh-index #:scope 'home #:description "Refresh" #:command "hello")
+  (commands (c d)
+    (cons (command #:name 'refresh-index #:scope 'home #:description "Refresh" #:command "hello")
           (next-method))))
 (define (view sessions)
   (desktop (inherit default-desktop) (compositors sessions) (editor emacs vim)
@@ -46,8 +46,8 @@
  (list (list niri sway) (list sway niri)))
 (define-component echo-app <application>
   (packages (c) '("hello"))
-  (intents (c d)
-    (list (intent #:name 'check-guix-publish #:description "Collision" #:command "hello"))))
+  (commands (c d)
+    (list (command #:name 'check-guix-publish #:description "Collision" #:command "hello"))))
 (define worker (user #:name "guest" #:applications (list echo-app)))
 (define collision (machine #:host "cache" #:class <guest> #:users (list worker)
                            #:applications (list (guix-publish))))

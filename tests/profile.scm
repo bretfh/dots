@@ -64,6 +64,17 @@ esac
       (and (equal? (events) "quiet\nloud\n") (not (file-exists? awake))
            (equal? "default" (selected))))
     (put "log" ""))
+  (test-assert "optional effects are omitted only when unsupported"
+    (equal? (assoc-ref plans "focus")
+            (cdr (profile-plan (mode (name 'work) (traits '(quiet))
+                                    (optional-traits '(unsupported))) d))))
+  (test-assert "shared quiet survives release of gaming"
+    (and (run "enable" "gaming") (run "enable" "focus")
+         (run "disable" "gaming") (equal? (selected) "focus")
+         (file-exists? "quiet") (not (file-exists? awake)) (not (file-exists? "remap"))
+         (not (run "enable" "unknown")) (run "--status")
+         (run "disable" "focus") (not (file-exists? "quiet"))))
+  (put "log" "")
   (let ((sessions (list (cons "niri" plans) '("native" ("default") ("gaming" . awake)))))
     (test-assert "reject unknown session" (not (run-session-profiles sessions '("gaming") "other")))
     (test-assert "reject ambiguous session" (not (run-session-profiles sessions '("gaming") "niri:native")))

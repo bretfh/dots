@@ -61,6 +61,7 @@
   (let ((plan (profile-resolution p d)))
     `((name . ,(car plan))
       (traits . ,(list->vector (map (lambda (t) (format #f "~a" t)) (profile-traits p))))
+      (optional-traits . ,(list->vector (map (lambda (t) (format #f "~a" t)) (optional-traits p))))
       (unsupported . ,(and (not (list? plan)) (format #f "~a" (cdr plan))))
       (effects . ,(if (list? plan) (list->vector (map car (cdr plan))) #())))))
 

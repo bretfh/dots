@@ -9,11 +9,12 @@
   #:use-module (dots component shell bash)
   #:use-module (dots component)
   #:use-module (dots component import)
+  #:use-module (dots desktop profile base)
   #:use-module (dots desktop)
   #:use-module (dots build desktop)
   #:use-module (gnu services)
   #:use-module (gnu home services)
-  #:export (user user-dots <user>
+  #:export (user user-dots user-remaps <user>
             user-name
             user-primary-group
             user-groups
@@ -30,6 +31,7 @@
 
 (define-class <user> ()
   (name #:init-keyword #:name #:getter user-name)
+  (remaps #:init-keyword #:remaps #:init-value '() #:getter user-remaps)
   (agent-tools #:init-keyword #:agent-tools #:init-value #f #:getter user-agent-tools)
   (additions #:init-keyword #:additions #:init-value #f #:getter additions)
   (desktop #:init-keyword #:desktop #:init-value #f #:getter desk)
@@ -120,7 +122,7 @@
 
 (define* (%user #:key (class <user>) name dots desktop (programs #f) (config-files '())
                (applications '()) (agents '()) (models '()) (mcp-servers '()) (skills '())
-               (packages '()) (services '()) agent-tools source #:rest args)
+               (packages '()) (services '()) (remaps '()) agent-tools source #:rest args)
   "Declare NAME. PROGRAMS pins imported directories. With a desktop and no
 explicit list, discover the same registered inputs as a files-only user."
   (check-keywords args)
@@ -139,7 +141,7 @@ explicit list, discover the same registered inputs as a files-only user."
                              (string-append (or (site-root) (getcwd)) "/" dots))))))
     (unless (and (is-a? class <class>) (memq <user> (class-precedence-list class)))
       (error "expected <user> subclass" class))
-    (make class #:name name #:desktop desktop #:root root #:agent-tools agent-tools
+    (make class #:name name #:desktop desktop #:root root #:remaps remaps #:agent-tools agent-tools
           #:additions (user-additions applications agents models mcp-servers skills
                                     (if source
                                         (map (lambda (x) (cons x source))
@@ -195,6 +197,7 @@ explicit list, discover the same registered inputs as a files-only user."
      (cond (d (desktop-home-services d (resolve user-home-directory u m) #:extra-config files))
            ((pair? files) (list (service home-xdg-configuration-files-service-type files)))
            (else '()))
+     (profile-services d (user-remaps u))
      (extra-services u))))
 
 (define-method (user-environment (u <user>) m)

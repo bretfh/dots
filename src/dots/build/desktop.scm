@@ -8,7 +8,6 @@
   #:use-module (dots desktop login)
   #:use-module (dots desktop theme switch)
   #:use-module (dots component agent usage)
-  #:use-module (dots desktop profile base)
   #:export (desktop-home-services))
 
 (define* (desktop-home-services d home #:key (extra-config '()))
@@ -26,5 +25,4 @@
                          (desktop-home-files d)))
    (desktop-services d)
    (if (desktop? d) (theme-switch-services d home) '())
-   (agent-tool-services d)
-   (if (desktop? d) (profile-services d) '())))
+   (agent-tool-services d)))

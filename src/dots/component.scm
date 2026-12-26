@@ -123,7 +123,7 @@ the site's selections. An empty list opts out of that category."
     "How this implementation supplies its role, including any site inputs."
     #f)
 
-  ((intents c context)
+  ((commands c context)
     "Operations offered by C for a desktop or machine. Evaluation never runs them."
     '())
 
@@ -298,6 +298,8 @@ asked, so an alternative editor never becomes $EDITOR."
   ;; A system service usually provides its own executable.
   '())
 
+(define-public component-intents component-commands)
+
 (define-syntax define-component
   (lambda (x)
     (define (question-id q)
@@ -305,7 +307,8 @@ asked, so an alternative editor never becomes $EDITOR."
     (define (method class clause)
       (syntax-case clause ()
         ((q (self arg ...) body ...)
-         (let* ((name (syntax->datum #'q))
+         (let* ((raw (syntax->datum #'q))
+                (name (if (eq? raw 'intents) 'commands raw))
                 (arity (assq-ref %question-arity name))
                 (given (+ 1 (length #'(arg ...)))))
            (unless arity
