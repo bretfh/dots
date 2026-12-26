@@ -16,11 +16,22 @@ CASES = {
         "dots-home run show-clock | grep -E '^[0-9]{2}:[0-9]{2}$'",
         "herd start clock",
     ]),
+    "remap": ("guest", [
+        "test ! -e ~/.local/bin/dots-mode",
+        "for n in $(seq 1 50); do test -S \"$XDG_RUNTIME_DIR/shepherd/socket\" && break; sleep 0.1; done",
+        "herd profile-state remap-keys | grep -w inactive",
+        "dots-home run --dry-run start-remap -- keys | grep -F 'herd start'",
+        "! dots-home run --dry-run stop-remap -- unknown",
+        "grep -q uinput /etc/udev/rules.d/70-dots-remaps.rules",
+    ]),
     "desktop": ("guest", [
         "niri validate",
         "XDG_CURRENT_DESKTOP=sway dots-home run --dry-run open-editor -- 'a file.org'",
         "dots-home explain Mod+E | grep -i emacs",
         "test -s ~/.config/sway/config",
+        "login=$(sed -n 's/^Exec=\\([^ ]*\\) .*/\\1/p' /run/current-system/profile/share/wayland-sessions/sway.desktop); "
+        "test -x \"$login\" && \"$login\" sh -c 'test \"$EDITOR\" = vim'",
+        "XDG_CURRENT_DESKTOP=sway dots-home run --dry-run open-editor | grep -i vim",
     ]),
     "agents": ("guest", [
         "niri validate",
@@ -49,7 +60,8 @@ CASES = {
 
 def build(case, user):
     site = "multi-user" if case in ("maintainer", "writer") else case
-    cmd = [ROOT / "bin/dots", "build", "vm", "--site", ROOT / "examples" / site]
+    directory = ROOT / ("tests/fixtures" if case == "remap" else "examples") / site
+    cmd = [ROOT / "bin/dots", "build", "vm", "--site", directory]
     if user != "root":
         cmd.extend(["--user", user])
     env = {k: v for k, v in os.environ.items() if not k.startswith("DOTS_")}

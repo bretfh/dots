@@ -7,6 +7,7 @@
   #:use-module (gnu system shadow)
   #:use-module (gnu system pam)
   #:use-module (gnu home)
+  #:use-module ((gnu home services shepherd) #:select (home-shepherd-service-type))
   #:use-module (gnu packages linux)
   #:use-module (gnu system linux-initrd)
   #:use-module ((dots site input) #:prefix in:)
@@ -205,6 +206,16 @@
    apps)
   (reverse endpoints))
 
+(define (needs-user-shepherd? u m)
+  "Check for an explicit Home Shepherd or a service that extends it."
+  (any (lambda (s)
+         (let ((type (service-kind s)))
+           (or (eq? type home-shepherd-service-type)
+               (any (lambda (ext)
+                      (eq? (service-extension-target ext) home-shepherd-service-type))
+                    (service-type-extensions type)))))
+       (resolve user-services u m)))
+
 (define (application-services m base)
   "Add each missing service dependency once."
   (define apps (resolve machine-applications m))
@@ -220,7 +231,15 @@
                                (append-map (lambda (app) (resolve component-system-services app m)) apps)
                                (append-map (lambda (s) (resolve component-system-services s m)) sessions)))
          (installed (map service-kind (append base provided)))
-         (required (delete-duplicates (append-map component-system-dependencies (append apps sessions)) eq?)))
+         ;; The user Shepherd needs a runtime directory on first login.
+         ;; Let PAM and elogind manage its lifetime on a bare System too.
+         (login (if (or (memq elogind-service-type installed)
+                        (not (any (lambda (u) (needs-user-shepherd? u m))
+                                  (resolve machine-users m))))
+                    '() (list elogind-service-type)))
+         (required (delete-duplicates
+                    (append login (append-map component-system-dependencies (append apps sessions)))
+                    eq?)))
     (append (map (lambda (kind) (service kind))
                  (remove (lambda (kind) (memq kind installed)) required))
             provided)))
