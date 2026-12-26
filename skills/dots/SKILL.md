@@ -12,6 +12,8 @@ Use these sources to check the site:
 - `notes.md`, when it exists, is the user's own: their conventions, machines and habits. It overrides anything general here.
 - The `dots` MCP server reads the checkout, including uncommitted edits. Use `explain` with a role, package, profile, class or configuration path to trace a choice and its source. The installed `dots-home explain NAME` reads the home generation's snapshot. From the checkout, `bin/dots explain NAME` reads current declarations.
 
+The MCP snapshot tool reads a built Home by its generation store path and optional topic name. Use it for historical comparisons. The editable site is executable Scheme. Ask before trusting a new site. Inspect actual dispatch using method-chain in guix repl.
+
 ## Applying changes
 
 The user applies changes. An agent edits, builds and reports; it never reconfigures.
@@ -74,10 +76,11 @@ The baseline desktop supplies a built-in Emacs welcome through the Guix profile.
 - `dots-theme NAME` repoints that link and runs the theme's `retint`: each primary's `component-retint`, which defaults to its reload command.
 - The choice is state: a reconfigure keeps it unless that theme is no longer declared.
 
-## Profiles
+## Modes
 
-- A profile declares traits and optional remaps. The desktop report shows the effects contributed by the primary components. A trait with no handler fails at evaluation.
-- Return a `profile-effect` from `(dots desktop profile base)` with `check`, `enter` and `leave` shell commands. The read-only check exits 0 for active, 1 for absent and 2 or higher for unknown. Set `session-local?` for processes the compositor starts afresh on login.
+- A desktop declares modes with required traits, optional traits and remaps. Use dots-mode enable NAME and dots-mode disable NAME. Shared effects last until the last mode releases them. An unsupported required trait blocks the mode in that session. Only missing optional providers are skipped.
+- Standalone user remaps are Shepherd services. Use dots-home run start-remap -- NAME or stop-remap. The older profile syntax and exclusive dots-profile selection still work.
+- Return a `mode-effect` from `(dots desktop profile base)` with `check`, `enter` and `leave` shell commands. The read-only check exits 0 for active, 1 for absent and 2 or higher for unknown. Set `session-local?` for processes the compositor starts afresh on login.
 - `dots-profile --status` inspects the selected profile. `dots-profile --reconcile` reapplies missing effects. Re-selecting a profile also reconciles. Login returns to default. Switching uses a lock, verifies commands and attempts rollback on failure.
 - The runtime keeps the selection and names of changes it made in one file per display under `$XDG_RUNTIME_DIR`. Guix Home installs the switcher and Shepherd manages the remap service. Switch back to default before removing a profile or its handlers. Use `guix repl tests/profile.scm` for isolated tests.
 

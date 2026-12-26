@@ -52,7 +52,9 @@ Keep credentials outside the inputs. Site code is executable Guile.
 | Choose agent integrations | =#:agents=, =#:models=, =#:mcp-servers=, =#:skills= |
 
 Each component declares accepted inputs. For example, Emacs accepts
-=init.el=, =early-init.el= and =theme.el=. Add other paths explicitly.
+=init.el=, =early-init.el=, =theme.el= and Lisp files under =lisp/=.
+Use =#:config-files= for other paths. Check the preview before building.
+Files in the Guix store are readable by other accounts.
 A matching file never selects a primary editor. Unknown files remain
 unclaimed. Symlinks along imported paths and overlapping destinations
 are errors. See [[file:../src/dots/component/import.scm][the importer]].
@@ -171,6 +173,24 @@ In a REPL started from the site with Dots on the load path, evaluate
 =(select-home inventory #:host "laptop" #:user "ada")= and
 =(select-system inventory #:host "cache")= for the corresponding sites.
 
+** Start from a Guix operating-system
+
+#+begin_src scheme
+(use-modules (dots))
+(define base (guest-system #:host "cache" #:timezone "Etc/UTC"))
+(site #:machines
+      (list (machine #:host "cache" #:system (hardened base)
+                     #:packages '("hello"))))
+#+end_src
+
+=guest-system= and =workstation-system= return native Guix records.
+Supply =#:file-systems= and the appropriate =#:bootloader= for a workstation.
+=hardened= adds the Dots policy once. With =#:system= the supplied OS
+owns its hardware, bootloader, kernel and timezone. Dots adds the declared
+users, packages and service contributions. A class-built OS includes the
+Dots hardening policy by default. Inspect the resulting record with
+=select-system=. See [[file:guide.org::*Explore a site from Guile][the REPL walkthrough]] for dispatch and source lookup.
+
 * Serve applications
 
 Run =dots applications= from anywhere to preview each declaration,
@@ -242,11 +262,14 @@ an ordinary =use-modules= import.
 #+begin_src scheme
 (define-component greeting <application>
   (packages (c) '("hello"))
-  (intents (c desktop)
-    (list (intent #:name 'greet #:description "Say hello." #:command "hello"))))
+  (commands (c home)
+    (list (command #:name 'greet #:scope 'home #:description "Say hello." #:command "hello"))))
 #+end_src
 
-The Scheme record =intent= describes a command. Use =dots commands= or
+The command name connects its provider, shortcut and argument contract.
+=#:scope 'home= makes it available regardless of the active session. A
+Home or System command cannot shadow a session command. Two different
+sessions can supply different implementations of the same name. Use =dots commands= or
 the MCP tool =commands= to list the site's commands. =dots-home commands=
 lists the built generation. Add =--json= to either CLI command for the
 session, provider, bindings, requirements, source and invocation type.
@@ -268,7 +291,7 @@ the listed names. The runner passes the value as a single argument.
 #+begin_src sh
 dots-home run --dry-run open-editor -- "my notes.org"
 dots-home run --dry-run start-model -- small
-dots-home run --dry-run switch-profile -- default
+dots-home run --dry-run enable-mode -- gaming
 #+end_src
 
 The MCP tool =plan-command= checks the same =name=, optional =value= and

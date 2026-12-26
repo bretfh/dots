@@ -57,6 +57,10 @@ Emacs. Change =(editor emacs)= to =(editor vim)= in =site.scm= and
 run the VM command again. Now =Mod+E= opens Vim in Alacritty.
 Dots writes the bindings for both desktops.
 
+To keep Emacs in Niri and use Vim in Sway, see the
+[[file:examples/desktop/site.scm][two-editor example]]. To explore the choices in Guile, try the
+[[file:doc/guide.org::*Explore a site from Guile][REPL walkthrough]].
+
 * Give an agent the same map
 
 To let Claude Code look up that shortcut, replace the =guest= definition

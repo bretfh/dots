@@ -17,8 +17,8 @@ See the [[file:framework.org][site guide]] for executable examples.
 | Component | Configurable implementation with its inputs and integration methods. | [[file:../src/dots/component.scm][component]] |
 | Agent | Render this login's selected tools, skills and model providers for a client. | [[file:../src/dots/component/agent/][client adapters]] |
 | Desktop | Resolve providers for a selected session. | [[file:../src/dots/desktop.scm][desktop]] |
-| Command | Describe a named operation, its requirements and how to invoke it. | [[file:../src/dots/component/intent.scm][intent]] |
-| Profile | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/profile/base.scm][profile]] |
+| Command | Describe a named operation, its requirements and how to invoke it. | [[file:../src/dots/command.scm][command]] |
+| Mode | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/profile/base.scm][mode effects]] |
 | Package | Build an independently usable piece of software. | [[file:../src/dots/packages/][recipes by category]] |
 
 The site owns the hardware inventory, credentials policy, user files,
@@ -26,12 +26,32 @@ personal package choices and local paths. The framework supplies a
 [[file:../src/dots.scm][public module]], reusable implementations and an optional baseline.
 Its [[file:../examples/site.scm][desktop example]] and [[file:../examples/server/site.scm][server example]] require only Guix.
 
+* From a declaration to a running system
+
+#+begin_example
+site.scm   →   select-machine   →   machine->operating-system   →   Guix System
+                   │                       ↑
+                   │            session and application services
+                   ↓                       │
+               select-user   →   user-components   →   Guix Home
+                                    │                    │
+                               optional desktop     installed index
+                                    │                    │
+                                session roles       dots-home, help
+#+end_example
+
+A server can have no Dots user. A Home can have no desktop. In a
+graphical Home each session resolves its own providers and environment.
+[[file:../src/dots/desktop/login.scm][Login entries]] load just the changes from the account's usual environment.
+Shared session System services are collected once per machine.
+Incompatible requests for the same service are errors.
+
 * Components and roles
 
 Take the application picker. The desktop asks for a *role* (=picker=).
 Fuzzel and Wofi are *components* that implement it. The instance chosen
 for a session is its *provider*. The operation a shortcut or agent can
-request is a *command* (=pick-application=), described by an =intent= record.
+request is a *command* (=pick-application=).
 
 ** Follow one keystroke
 
@@ -72,7 +92,7 @@ the Wofi module. A site can define its own picker the same way.
 
 | Symbol | Meaning here |
 |--------+--------------|
-| =<picker>= | The role class. Its shared method turns a launch command into the =pick-application= intent. |
+| =<picker>= | The role class. Its shared method turns a launch command into the =pick-application= command. |
 | =<wofi>= | The implementation class produced by =define-component=. |
 | =wofi= | Its default instance, suitable for passing to =picker=. |
 | =(desktop-provider work 'picker #:session niri)= | The selected object, =fuzzel= in this example. |
@@ -81,7 +101,7 @@ the Wofi module. A site can define its own picker the same way.
 
 The component owns how Wofi is installed and launched. The role
 owns what it means to pick an application. The desktop chooses Wofi
-or Fuzzel. The session translates the intent into its binding syntax.
+or Fuzzel. The session translates the command into its binding syntax.
 
 The desktop defines the role slots and accepted classes. The shared methods for desktop commands live in =(dots desktop)=. A new picker
 implements that contract. Adding it changes no Niri, Sway, shortcut,
@@ -101,13 +121,12 @@ docstrings, source locations, =define-method= and =next-method=.
 | Install | =component-packages=, =component-install-services= | Which Guix inputs must be present even for an installed alternative? |
 | Configure | =component-config-files=, =component-home-files=, =component-etc-files= | Which files does it generate, and in whose scope? |
 | Run | =component-services=, =component-autostart= | Which user services and per-session processes does an active provider need? |
-| Interact | =component-intents=, =component-uses= | Which operations does it offer and which operations does its UI request? |
-| Integrate | =component-provides=, =component-trait=, =component-servers=, =component-skills= | Native roles, reversible profile effects and optional agent integrations. |
+| Interact | =component-commands=, =component-uses= | Which operations does it offer and which operations does its UI request? |
+| Integrate | =component-provides=, =component-trait=, =component-servers=, =component-skills= | Native roles, reversible mode effects and optional agent integrations. |
 
 Methods answer with data. Resolution collects those answers once for a
 selected machine, user and, where applicable, session. Headless components
-need no desktop. Commands execute only on an explicit request. An intent
-describes an operation. Access control and isolation are separate design questions.
+need no desktop. Commands execute only on an explicit request. Access control and isolation are separate design questions.
 
 - The first external provider is active. Later providers are installed
   alternatives. Changing order changes bindings and startup. A missing
@@ -120,7 +139,7 @@ describes an operation. Access control and isolation are separate design questio
   editor and terminal. =session-start= dispatches on session and component.
   Neither asks for a program name. Separate manual lock, idle timeout,
   before-sleep locking and staying awake.
-- A standalone =<application>= can contribute services, files or intents
+- A standalone =<application>= can contribute services, files or commands
   without competing for a role. A user can have several. Selecting a role,
   importing files or installing an application can refer to the same
   instance. Retain all reasons and produce its outputs once.
@@ -149,7 +168,8 @@ An independent import survives removal of the desktop. Selecting
 an editor alone never imports an arbitrary directory.
 
 =component-inputs= lives with each implementation. The importer handles
-paths and preview. It knows zero program names. =dots init= reports
+paths and preview. Its default catalog lists Emacs, Vim and WezTerm.
+The selected components can supply additional contracts. =dots init= reports
 matches, packages, destinations and unclaimed files, then writes one
 site with the discovered programs pinned. Use =--preview= for the same
 plan without writing the site. Never evaluate discovered files
@@ -168,6 +188,10 @@ The user's =emacs/theme.el= is independent.
 and models with any desktop providers chosen for that machine. With no
 desktop, [[file:../examples/headless/site.scm][a component]] can still supply a package, configuration, Shepherd
 service, skill and command. =user-desktop= remains false in that case.
+When a Home supplies a Shepherd service or extends the Home Shepherd,
+Dots requests elogind on a System that lacks it. PAM then provides the
+runtime directory for the user's socket at login. A machine with only
+System services has no such requirement.
 
 For each agent, Dots resolves the requested resource names after combining
 contributions. The adapter, reference, MCP reports and =dots-home explain=
@@ -184,9 +208,9 @@ client discovers. A login still shares one Unix account and its permissions.
 * What happens at runtime
 
 Guix builds the immutable Home and System. Shepherd owns services.
-A desktop session starts display-specific programs. A profile is useful
+A desktop session starts display-specific programs. A mode is useful
 when an operation crosses these boundaries. For example, a gaming
-profile can quiet Mako, inhibit a Swayidle timeout and ask Shepherd to
+mode can quiet Mako, inhibit a Swayidle timeout and ask Shepherd to
 start a remap. Its [[file:../src/dots/desktop/profile/runtime.scm][switcher]] checks each effect before and after the
 transition, attempts rollback on failure and preserves pre-existing state.
 
@@ -209,7 +233,7 @@ An inherited OS keeps its existing input policy unless the site declares
 additional machine firewall rules.
 
 The [[file:../src/dots/component/application/guix-publish.scm][substitute server]] and [[file:../src/dots/component/application/jellyfin.scm][media server]] supply health checks through
-=component-intents=. =dots explain= and =dots commands= read declarations.
+=component-commands=. =dots explain= and =dots commands= read declarations.
 =dots-home run= uses the generation snapshot. Checking a local endpoint
 cannot establish access from a different network or prove media playback.
 
@@ -237,7 +261,9 @@ certificate need an owner and tests for removal of a single application.
 Application access controls, a backup workflow and managed upgrades
 are open work. See [[file:framework.org][the site guide]] for the current inputs and limits.
 
-* Release plan and acceptance checks
+* Acceptance checks
+
+The [[file:implementation.org][implementation plan]] records progress against these checks.
 
 ** 1. Start with one file
 
@@ -260,9 +286,9 @@ generation diff shows what would change on an existing machine.
 | What can I ask it to do? | The command =open-editor= accepts an optional file. |
 | How can I invoke it? | Use a session shortcut or =dots-home run open-editor -- notes.org=. |
 | Which key does that here? | =dots-home commands= lists the bindings by session. |
-| What stays changed until I switch back? | A profile can coordinate temporary effects such as gaming. |
+| What stays changed until I switch back? | A mode can coordinate temporary effects such as gaming. |
 
-The Scheme =intent= record describes a command. The site CLI and MCP
+A single =command= record carries the name and argument contract. The site CLI and MCP
 =commands= tool inspect the declaration. =dots-home commands= inspects
 the built generation. Entries distinguish shell invocation, native-only
 behavior and unavailability. The earlier =intents= listing remains for
@@ -279,10 +305,10 @@ appear as native-only without starting an external duplicate.
 
 ** 4. Keep device remapping independent of application bindings
 
-The optional gaming profile can quiet Mako, inhibit the idle timeout
+The optional gaming mode can quiet Mako, inhibit the idle timeout
 and ask Shepherd to start a device remap. The remap applies to that
 device regardless of focus. Keep manual and before-sleep locking.
-An unsupported trait, such as =awake= in a session without an idle
+An unsupported required trait, such as =awake= in a session without an idle
 handler, prevents entry before changes begin.
 
 [[file:../tests/profile.scm][Profile tests]] cover rollback, reconciliation and shared ownership.
@@ -351,5 +377,5 @@ Keep these release checks separate from the build result.
   a launcher without game add-ons and existing hand-installed add-ons.
 - Test a clean, pinned channel and an independent multi-machine site.
   Check the independent [[https://github.com/bretfh/harbor][Harbor channel]] and keep the base usable without it.
-- Keep intent descriptions reusable by Emacs, desktop help and agents.
+- Keep command descriptions reusable by Emacs, desktop help and agents.
   Voice input and capability enforcement remain separate future work.

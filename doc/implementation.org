@@ -26,7 +26,7 @@ and integrated sessions may also require System services. Guix owns files,
 packages and generations. The CLI, MCP and graphical help present the same
 answers. Loading editable Scheme is code execution.
 
-* Work [7/8]
+* Work [8/8]
 ** DONE 1. Reproduce the failures
 - [X] Compare actual boot targets, timezone and packages with reports,
   including an inherited OS and a server without a user.
@@ -66,13 +66,13 @@ answers. Loading editable Scheme is code execution.
 - [X] Use component file contracts for Emacs Lisp trees. Keep import
   selection stable as public exports change. Preserve personal defaults.
 - [X] Migrate the independent site and exercise it against a built channel.
-** NEXT 8. Release verification
-- [ ] Align module names with responsibilities and reconcile the guides,
+** DONE 8. Release verification
+- [X] Align module names with responsibilities and reconcile the guides,
   examples, skill and package entry points. Preserve one-import usage.
-- [ ] Run stock Guix, compiled channel, MCP and generation comparisons.
-- [ ] Boot minimal, headless, graphical, agent, multi-user and server cases.
+- [X] Run stock Guix, compiled channel, MCP and generation comparisons.
+- [X] Boot minimal, headless, graphical, agent, multi-user and server cases.
   Build the four personal Homes and Systems and boot their test VMs.
-- [ ] Check graphical interaction, remapping, service recovery and local
+- [X] Check graphical interaction, remapping, service recovery and local
   inference. Review the final changes against the regressions.
 
 * Build and review
@@ -84,14 +84,14 @@ guix repl -L src
 sh tests/check.sh --build
 python3 tests/mcp.py
 python3 tests/vm.py
-bin/dots build home --site ~/mydots --host demo --user guest
-bin/dots build vm --site ~/mydots --host demo --user guest
+bin/dots build home --site examples/desktop --host demo --user guest
+bin/dots build vm --site examples/desktop --host demo --user guest
 #+end_src
 
 * Verification record
-Record the tested revision or commit range, checks and outstanding items
-here. Physical login, device checks and rollback on the running machine
-belong to the owner after review. Publication is separate.
+The implementation range is =db91751..996458a=. The release checks
+below ran on 2026-12-26. Physical login, real devices and rollback on
+a running target are separate from disposable VM acceptance.
 
 - Stage 1 :: Reproduced the original failures in tests/contracts.scm and tests/generation.sh. Additional checks describe the session, remap and discovery interfaces.
 
@@ -106,3 +106,32 @@ belong to the owner after review. Publication is separate.
 - Stage 6 :: Verified the guide forms with guix repl. Method chains, user and machine questions are inspectable. The compiled Home snapshot, editable site, MCP and CLI command sets agree, including absolute declaration locations.
 
 - Stage 7 :: The independent site uses the Emacs Lisp tree contract and a gaming mode with optional awake. Both opted-in and opted-out clients retain site instructions in an actual Home build. The compiled channel passes all 29 independent acceptance checks. All four Homes and Systems build.
+
+- Stage 8 :: The public suite, independent site, compiled channel, generated MCP, headless remap and guest checks passed. See the release checks below.
+
+* Release checks
+| Check | Result |
+|-------+--------|
+| Stock Guix | 107 modules, 323 Scheme assertions and the init, import, Emacs, diff and CLI build tests passed. |
+| Command clients | Checkout, installed reader and MCP agreed. Both client instruction policies passed. Five Freefall ERT tests passed. |
+| Development channel | Compiled against the independent site's pinned channels. All 29 site checks passed. The generated MCP invocation selected the requested local model. |
+| Public VMs | Minimal, headless, remap, desktop, agent, two accounts on one machine and server passed. Sway's login entry gave the secondary editor its own environment. |
+| Independent site | Built four Homes and four Systems. Booted a disposable VM for each host. Checked the editor daemon, picker, terminal, panel, lock, package server and media service. |
+| Device and failure paths | Verified all twelve keypad press and release pairs with an emulated USB mouse in Niri and Sway. A missing device rolled back the other effects. |
+| Offline guests | Local model health, inference and shutdown passed. Jellyfin accepted an allowed source, timed out for an excluded source and preserved its server ID after configuration restore. |
+
+** Findings from the final review
+- A bare guest had the right Shepherd configuration but no login runtime
+  directory. Dots now requests elogind for Home Shepherd services. The
+  new =remap= VM verifies login, the service and its device rule.
+- After the login fix, rebuilt all four Systems and Homes. The System
+  paths, Home file links and inspection indexes matched the guest run.
+  Two workstation profiles gained a rebuilt Dots CLI. Checked their
+  command lists against the snapshots, including the contents of source
+  files referenced by store and checkout paths.
+- One parallel channel compilation failed during Guile macro expansion
+  of the Fish and Zsh modules. The same inputs passed on retry. The final
+  channel build also passed. The cause of that transient failure is open.
+- Early boot logged an init Guile segmentation fault. A plain Guix VM
+  built without Dots reproduced it and also reached login and shut down
+  cleanly. The underlying fault remains unexplained.

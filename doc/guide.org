@@ -162,7 +162,7 @@ component clause match the generic, including the component itself.
 | [[file:../src/dots/desktop.scm][Desktop]] | Which programs fill each role and which is primary |
 | [[file:../src/dots/component.scm][Component]] | How a program launches, configures itself and participates in a session |
 | [[file:../src/dots/desktop/theme/switch.scm][Theme]] | Which visual settings to build and how to switch them live |
-| [[file:../src/dots/desktop/profile/base.scm][Profile]] | What changes for a task, such as gaming |
+| [[file:../src/dots/desktop/profile/base.scm][Mode]] | What changes for a task, such as gaming |
 | [[file:../src/dots/component/agent/base.scm][Agent]] | How a client uses shared tools, skills, instructions and models |
 | [[file:../src/dots/tools/methods.scm][Introspection]] | Which classes answer a question and what files they generate |
 
@@ -211,20 +211,34 @@ Niri renders its own startup list even if Harbor is primary. Sway also renders t
 and lock shortcuts. Use =(make <sway> #:include "sway/layout")= to add
 native rules or =#:config= to own the entire file and those actions.
 
-** Coordinate live effects with a profile
+** Combine live modes
 
-For a desktop declaring =gaming= and a =mouse-numpad= remap, run =dots-profile gaming=.
-=dots-profile default= leaves it. Use =dots explain gaming= to check
-support in each session. The switcher rejects an unsupported profile
-before changing notifications, idle handling or the mouse.
+Add this clause to a desktop with Mako and Swayidle.
 
 #+begin_src scheme
-(define gaming
-  (profile
-   (name 'gaming)
-   (traits '(quiet awake))
-   (remaps (list mouse-numpad))))
+(modes (list (mode (name 'focus) (traits '(quiet)))
+             (mode (name 'gaming) (traits '(quiet)) (optional-traits '(awake)))))
 #+end_src
+
+#+begin_src sh
+dots-mode enable focus
+dots-mode enable gaming
+dots-mode disable gaming
+dots-mode --status
+dots-mode disable focus
+#+end_src
+
+Disabling gaming returns the idle timeout while focus keeps notifications
+quiet. Use =dots explain gaming= for the effects in each session. Missing
+required traits block entry. A missing optional provider is skipped.
+Failure of an available provider still triggers rollback.
+
+A mouse mapping can stand alone. Give =user= a =#:remaps= list of =remap=
+records, then call =dots-home run start-remap -- mouse-numpad= or
+=dots-home run stop-remap -- mouse-numpad= for a mapping with that name.
+To have a mode request the service, give that mode a
+=(remaps (list mouse-numpad))= field. The legacy =dots-profile gaming=
+selects gaming alone. =dots-profile default= clears the selection.
 
 [[file:../src/dots/desktop/notifier/mako.scm][Mako]] answers =quiet= by silencing notifications. [[file:../src/dots/desktop/idler/swayidle.scm][Swayidle]] answers =awake=
 by skipping the timeout on this display. Manual and before-sleep locking remain available. The mouse remap contributes a user service
@@ -233,21 +247,21 @@ The switcher records the selection and the changes it owns in one
 per-display file in =XDG_RUNTIME_DIR=. A lock serializes transitions.
 The remap service is shared by the user's displays. If two displays
 select gaming, leaving it on the first keeps the remap running for the
-second. The last display releases a remap started by the profile. A
+second. The last display releases a remap started by the mode. A
 service already running before the switch stays running.
 
-Run =dots-profile --status= to compare the selection with the live session.
+Run =dots-mode --status= to compare the selection with the live session.
 For example, if the remap stops, =remap/mouse-numpad= will show as inactive.
-After reconnecting the device, =dots-profile --reconcile= retries missing
+After reconnecting the device, =dots-mode --reconcile= retries missing
 effects on demand. No polling
 daemon is required. Switching to =default= releases changes made by dots.
 If you already had notifications silenced, they stay silenced.
 
-A [[file:../src/dots/desktop/profile/base.scm][profile-effect]] provides a read-only check plus enter and leave commands.
+A [[file:../src/dots/desktop/profile/base.scm][mode-effect]] provides a read-only check plus enter and leave commands.
 The check exits 0 for active, 1 for absent and 2 or higher for unknown.
 The [[file:../src/dots/desktop/profile/runtime.scm][switcher]] verifies changes before publishing the new selection and
 attempts to undo partial changes on failure. Login resets to =default= and
-leaves session startup to the compositor. Leave a profile before removing
+leaves session startup to the compositor. Leave a mode before removing
 its effect definitions from your home.
 
 ** Make the desktop yours
@@ -282,9 +296,10 @@ editor appears. Try =Mod+E= in Niri or the Editor button on a configured Harbor 
 
 The CLI reads the site's current declarations. The generated =dots-home=
 command reads the snapshot in a built Home. To inspect a candidate, run
-=STORE-PATH/files/.local/bin/dots-home explain terminal= with the path
+=dots --generation STORE-PATH explain terminal= with the path
 printed by the build. The heading
-identifies the source. Boot and networking describe the declared machine.
+identifies the source. Boot and timezone come from the selected Guix OS. An inherited
+network policy can be unverified. Use Shepherd to check live services.
 
 =why= traces direct package requests from components, imported programs,
 Home services, user and machine package groups, and login sessions.
@@ -313,7 +328,7 @@ the details for longer entries. Escape closes help.
 | =C-h k= | Generated Niri shortcuts and Harbor bindings in the current mode |
 | =C-h w= | Harbor surfaces, their visibility and a form to inspect each tree |
 | =C-h p= | Open windows, their application IDs and matching declarations |
-| =C-h h= | All topics, including roles, profiles, classes and questions |
+| =C-h h= | All topics, including roles, modes, classes and questions |
 
 =C-h k= means hold Ctrl and press h, release both, then press k.
 These prefixes belong to the help panel. While it is open, click the
@@ -346,8 +361,8 @@ the program were primary and the session used generated startup.
 Edit the source, then use =build= and pass the resulting home generation to =diff=. Review
 system changes separately. Only the user reconfigures.
 
-On a desktop with these tools, =dots-theme= and =dots-profile= list
-choices. Pass a name to switch. =dots-agents= reports local usage and
+On a desktop with these tools, =dots-theme= and =dots-mode= list
+choices. Use =dots-mode enable NAME= to combine modes. =dots-agents= reports local usage and
 =dots-crash= lists captured crashes.
 
 * Freefall in Emacs
@@ -385,8 +400,10 @@ The VM suite requires Python 3, Guix and x86_64 KVM. It builds and boots
 each example with a read-only store and no network, logs in over the
 serial console and checks the selected Home or system service. Run
 =python3 tests/vm.py agents= for just the agent desktop. Other cases are
-=minimal=, =headless=, =desktop=, =server=, =maintainer= and =writer=.
+=minimal=, =headless=, =remap=, =desktop=, =server=, =maintainer= and =writer=.
 The last two exercise separate Homes on the same declared machine.
+The =remap= case boots a bare guest, checks its udev rule and queries
+the inactive service through the account's Shepherd socket.
 The suite checks the generated settings without contacting an AI provider.
 
 To check a full site's Systems, Homes,
