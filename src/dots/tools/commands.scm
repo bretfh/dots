@@ -42,6 +42,7 @@
   (define (matches? t)
     (or (equal? query (assq-ref t 'name))
         (equal? query (assq-ref t 'kind))
+        (and (equal? query "mode") (equal? "profile" (assq-ref t 'kind)))
         (and (equal? query "command") (equal? "intent" (assq-ref t 'kind)))
         (equal? query (assq-ref t 'question))
         (and (primary? t)
@@ -81,7 +82,9 @@
 
 (define (kind-name topic)
   (let ((kind (assq-ref topic 'kind)))
-    (if (equal? kind "intent") "Command" (string-capitalize kind))))
+    (cond ((equal? kind "intent") "Command")
+          ((equal? kind "profile") "Mode")
+          (else (string-capitalize kind)))))
 
 (define (show t query detailed?)
   (define (get k) (assq-ref t k))
@@ -157,6 +160,7 @@
   (many "Clients" 'access)
   (row "At login" (get 'startup))
   (many "Traits" 'traits)
+  (many "Optional traits" 'optional-traits)
   (many "Effects" 'effects)
   (many "Shells" 'shells)
   (many "Groups" 'groups)
@@ -214,7 +218,7 @@ Keep the strings on separate lines so Scheme and CL read the same escapes."
    (append (items index 'topics) (items index 'classes) (items index 'questions))))
 
 (define (help index)
-  (display "dots commands        List commands, keys and providers by session\ndots explain NAME    Show a choice, program, profile or file\ndots why PACKAGE     Find the programs that install it directly\ndots describe NAME   Show a program's files and classes or look up a question\n\n")
+  (display "dots commands        List commands, keys and providers by session\ndots explain NAME    Show a choice, program, mode or file\ndots why PACKAGE     Find the programs that install it directly\ndots describe NAME   Show a program's files and classes or look up a question\n\n")
   (format #t "Try a topic with dots explain~%  ~a~%" (string-join (topic-names index) "  "))
   (display "\nAdd --json for structured output.\n"))
 
@@ -257,7 +261,7 @@ A string result is a refusal. This function never probes or executes a service."
              (else (cons i value)))))
     (_ "ambiguous session")))
 
-(define (run-intent index name value dry?)
+(define (run-command index name value dry?)
   (match (command-plan index name value (getenv "XDG_CURRENT_DESKTOP"))
     ((? string? reason)
      (format (current-error-port) "~a: ~a~%" name reason) 1)
@@ -291,8 +295,8 @@ A string result is a refusal. This function never probes or executes a service."
           (let* ((dry? (equal? (and (pair? tail) (car tail)) "--dry-run"))
                  (rest (if dry? (cdr tail) tail)))
             (match rest
-              ((name) (run-intent index name #f dry?))
-              ((name "--" file) (run-intent index name file dry?))
+              ((name) (run-command index name #f dry?))
+              ((name "--" file) (run-command index name file dry?))
               (_ 2)))))
     (_ (inspect-dots index args context))))
 

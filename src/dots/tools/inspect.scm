@@ -14,7 +14,7 @@
   #:use-module ((guix packages) #:select (package? package-name))
   #:use-module (guix gexp)
   #:use-module ((gnu packages guile) #:select (guile-json-4))
-  #:use-module (dots component intent)
+  #:use-module (dots command)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
   #:use-module (dots component)
@@ -165,23 +165,24 @@
             (component-bindings session context))))
    (desktop-compositors d)))
 
-(define (intent-topic provider i source session xdg bindings)
+(define (command-topic provider i source session xdg bindings)
+  ;; Preserve the original wire tag for installed help readers.
   ;; A built-in action can exist without an external entry point.
-  `((kind . "intent") (name . ,(label (intent-name i)))
+  `((kind . "intent") (name . ,(label (command-name i)))
     (provider . ,(if (string? provider) provider (program provider))) (source . ,source)
-    (invocation . ,(cond ((intent-native? i) "native-only")
-                         ((intent-unavailable i) "unavailable")
+    (invocation . ,(cond ((command-native? i) "native-only")
+                         ((command-unavailable i) "unavailable")
                          (else "shell")))
     (scope . ,(cond (xdg "session") ((equal? session "system") "system") (else "home")))
     (program . ,session) (xdg . ,xdg)
-    (description . ,(intent-description i))
-    (argument . ,(and=> (intent-argument i) label))
-    (choices . ,(names (intent-choices i))) (prefix . ,(intent-prefix i))
-    (requires . ,(names (intent-requires i))) (file . ,(intent-file? i))
-    (unavailable . ,(intent-unavailable i)) (command . ,(intent-command i))
+    (description . ,(command-description i))
+    (argument . ,(and=> (command-argument i) label))
+    (choices . ,(names (command-choices i))) (prefix . ,(command-prefix i))
+    (requires . ,(names (command-requires i))) (file . ,(command-file? i))
+    (unavailable . ,(command-unavailable i)) (command . ,(command-invocation i))
     (bindings . ,(names bindings))))
 
-(define (intent-topics d)
+(define (command-topics d)
   (append-map
    (lambda (session)
      (let* ((view (if session (desktop-for-session d session) d))
@@ -191,17 +192,19 @@
        (map
         (match-lambda
           ((provider . i)
-           (let* ((s (and (not (eq? (intent-scope i) 'home)) session))
+           (let* ((s (and (not (eq? (command-scope i) 'home)) session))
+                  (role (find (lambda (entry) (eq? (cdr entry) provider))
+                              (desktop-providers view)))
                   (source (cond ((string? provider) (origin d 'profiles))
                                 ((eq? 'local-models (component-name provider)) (origin d 'models))
-                                (else (selection-source view (and=> (find (lambda (p) (eq? provider (cdr p))) (desktop-providers view)) car) provider)))))
-             (intent-topic provider i source (and s (program s))
+                                (else (selection-source view (and role (car role)) provider)))))
+             (command-topic provider i source (and s (program s))
                            (and s (component-xdg-name s))
                (if (not s) '()
                    (filter-map
                     (match-lambda
                       ((key location action)
-                       (and action (eq? (intent-name i) (role-command-name key))
+                       (and action (eq? (command-name i) (role-command-name key))
                             (eq? provider (desktop-provider view key)) location)))
                     bindings))))))
         (append (if profile (list (cons "dots-profile" profile)) '())
@@ -275,7 +278,7 @@
             (source . ,(origin d 'models))
             ,@(program-fields d 'application c #t sessions)))
         (desktop-model-components d))
-   (delete-duplicates (intent-topics d))
+   (delete-duplicates (command-topics d))
    (shortcut-topics d)
    (if (not (desktop-theme d)) '()
        (list `((kind . "theme") (name . ,(label (theme-name (desktop-theme d))))
@@ -366,13 +369,13 @@
                (and (pair? packages) (topic "service" "Home" name packages))))))
     (if home (home-environment-user-services home) '()))))
 
-(define* (system-application-topic app m #:optional (operations (component-intents app m)))
+(define* (system-application-topic app m #:optional (operations (component-commands app m)))
   "Describe APP as it would run on machine M."
   (let ((services (resolve component-system-services app m)))
     `((kind . "application") (target . "System")
       (name . ,(program app)) (description . ,(component-description app))
       (packages . ,(names (filter-map package-label (component-packages app))))
-      (operations . ,(names (map intent-name operations)))
+      (operations . ,(names (map command-name operations)))
       (access . ,(names (component-access app)))
       (services . ,(names (map service-type-name
                                (append (component-system-dependencies app)
@@ -383,9 +386,9 @@
   (resolve application-endpoints m)
   (append-map
    (lambda (app)
-     (let ((operations (component-intents app m)))
+     (let ((operations (component-commands app m)))
        (cons (system-application-topic app m operations)
-             (map (lambda (i) (intent-topic app i #f "system" #f '())) operations))))
+             (map (lambda (i) (command-topic app i #f "system" #f '())) operations))))
    (resolve machine-applications m)))
 
 (define (network-topic m)
@@ -411,7 +414,7 @@
            (d (and u (resolve user-components u m)))
            (choices (check-commands
                      (append (system-topics m)
-                            (if u (map (lambda (i) (intent-topic "shepherd" i #f #f #f '()))
+                            (if u (map (lambda (i) (command-topic "shepherd" i #f #f #f '()))
                                        (remap-commands (user-remaps u))) '())
                             (if d (desktop-topics d (resolve machine-session-packages m)) '())
                             (if u (map import-topic (resolve user-file-plans u m)) '()))))

@@ -83,7 +83,7 @@
                    (device "/dev/input/by-id/test") (keys '((1 . kp1)))))
          (u (user #:name "guest" #:remaps (list r)))
          (m (machine #:host "demo" #:users (list u))))
-    (pair? (command-plan (explanation-index u m) "start-remap" "keys" #f))))
+    (equal? "remap-keys" (cdr (command-plan (explanation-index u m) "start-remap" "keys" #f)))))
 (test-assert "explicit discovery does not depend on module exports"
   (let ((fn (module-ref (resolve-interface '(dots component import)) 'discover-programs)))
     (null? (fn "examples/dots" '() #:catalog '()))))
@@ -120,6 +120,11 @@
   (method-chain machine-timezone inherited))
 (test-assert "Home methods are discoverable"
   (string? (assq-ref (topic index "user-desktop") 'doc)))
+(test-eq "old and new command declarations share one generic"
+  component-intents component-commands)
+(test-error "legacy spelling cannot replace a command declaration" #t
+  (macroexpand '(define-component broken <application>
+                  (commands (c home) '()) (intents (c home) '()))))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "contracts")
 (exit (zero? failures))

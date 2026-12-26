@@ -5,7 +5,7 @@
   #:use-module (guix records)
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 format)
-  #:use-module (dots component intent)
+  #:use-module (dots command)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
   #:use-module (dots component)
@@ -393,9 +393,9 @@ list, so the notifier and the bar come up before the wallpaper."
 
 (define (role-command d role name)
   (let* ((c (desktop-external d role))
-         (i (and c (find (lambda (i) (eq? (intent-name i) name))
-                         (resolve component-intents c d)))))
-    (and i (intent-command i))))
+         (i (and c (find (lambda (i) (eq? (command-name i) name))
+                         (resolve component-commands c d)))))
+    (and i (command-invocation i))))
 
 (define (desktop-editor-launch d)
   (role-command d 'editor 'open-editor))
@@ -445,25 +445,25 @@ alternative keeps its config and switching to it is a one-line change."
 (define (desktop-profile-autostarts d)
   (if (null? (desktop-profiles d)) '() (list "dots-profile --login")))
 
-(define-method (component-intents (c <terminal>) d)
-  (list (intent #:name 'open-terminal #:description "Open a terminal."
+(define-method (component-commands (c <terminal>) d)
+  (list (command #:name 'open-terminal #:description "Open a terminal."
                 #:command (component-launch c))))
 
 (define* (picker-command #:optional launch)
-  (intent #:name 'pick-application #:description "Choose an application."
+  (command #:name 'pick-application #:description "Choose an application."
           #:command launch #:native? (not launch)))
 
 (define* (lock-command #:optional launch)
-  (intent #:name 'lock-screen #:description "Lock this session."
+  (command #:name 'lock-screen #:description "Lock this session."
           #:command launch #:native? (not launch)))
 
-(define-method (component-intents (c <picker>) d)
+(define-method (component-commands (c <picker>) d)
   (list (picker-command (component-launch c))))
 
-(define-method (component-intents (c <lock>) d)
+(define-method (component-commands (c <lock>) d)
   (list (lock-command (component-command c))))
 
-(define-method (component-intents (c <desktop-environment>) d)
+(define-method (component-commands (c <desktop-environment>) d)
   ;; An integrated session can specialize this method to expose a callable
   ;; interface. Its built-ins have no external launch command by default.
   (let ((roles (component-provides c)))
@@ -471,32 +471,32 @@ alternative keeps its config and switching to it is a one-line change."
                            (and (memq 'lock roles) (lock-command))))))
 
 (define* (editor-intent c d #:key (requires '()) (unavailable "No graphical editor launch is configured."))
-  (let ((command (open-editor c (desktop-external d 'terminal))))
-    (intent #:name 'open-editor #:description "Open the editor, optionally with a file."
-            #:file? #t #:command command #:requires requires
-            #:unavailable (and (not command) unavailable))))
+  (let ((invocation (open-editor c (desktop-external d 'terminal))))
+    (command #:name 'open-editor #:description "Open the editor, optionally with a file."
+            #:file? #t #:command invocation #:requires requires
+            #:unavailable (and (not invocation) unavailable))))
 
-(define-method (component-intents (c <editor>) d)
+(define-method (component-commands (c <editor>) d)
   (list (editor-intent c d)))
 
-(define-method (component-intents (c <agent>) d)
+(define-method (component-commands (c <agent>) d)
   (let ((exec (desktop-terminal-exec d)))
-    (list (intent #:name 'open-agent #:description "Start the selected agent in a terminal."
+    (list (command #:name 'open-agent #:description "Start the selected agent in a terminal."
                   #:command (and exec (string-append exec " " (component-launch c)))
                   #:unavailable (and (not exec) "A terminal is required.")))))
 
 (define (desktop-commands d)
-  "Pairs of provider and intent for this session. Alternatives have no authority
+  "Pairs of provider and command for this session. Alternatives have no authority
 to override the selected provider. Reject duplicate names before rendering."
   (let ((seen '()))
     (append-map
      (lambda (c)
        (map (lambda (i)
-              (let ((name (intent-name i)))
+              (let ((name (command-name i)))
                 (when (memq name seen) (error "duplicate command in session" name))
                 (set! seen (cons name seen))
                 (cons c i)))
-            (resolve component-intents c d)))
+            (resolve component-commands c d)))
      (desktop-primaries d))))
 
 (define desktop-intents desktop-commands)

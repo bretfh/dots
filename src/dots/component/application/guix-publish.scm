@@ -4,7 +4,7 @@
   #:use-module (gnu services)
   #:use-module (gnu services base)
   #:use-module (dots component)
-  #:use-module (dots component intent)
+  #:use-module (dots command)
   #:export (guix-publish))
 
 (define-component publisher <system-application> #:name 'guix-publish
@@ -15,7 +15,7 @@
     (format #f "Serve Guix substitutes at ~a:~a. Cache in ~a. Clients must authorize the signing key."
             (listen-address c) (listen-port c) (cache-directory c)))
   (packages (c) '("curl"))
-  (intents (c machine)
+  (commands (c machine)
     (list (http-check #:name 'check-guix-publish #:description "Read the local Guix cache information."
                       #:listener (component-listener c) #:path "/nix-cache-info")))
   (listener (c) (list (listen-address c) (listen-port c)))

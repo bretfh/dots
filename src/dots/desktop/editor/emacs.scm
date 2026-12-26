@@ -87,7 +87,7 @@ explicitly so a second compositor cannot send frames to the first socket."
                              #:trees '(("lisp" ".el"))))
   (description (c)
     (if (daemon? c) "Open frames on the user's Emacs daemon." "Open files in Emacs."))
-  (intents (c d)
+  (commands (c d)
     (list (editor-intent c d #:requires (if (daemon? c) '("emacs-daemon") '()))))
   (packages (c)
     (append (list (editor-package c)) (extensions c) (tools c)

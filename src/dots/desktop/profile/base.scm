@@ -9,7 +9,7 @@
   #:use-module (gnu home services)
   #:use-module (gnu home services shepherd)
   #:use-module (dots component)
-  #:use-module (dots component intent)
+  #:use-module (dots command)
   #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots desktop)
   #:use-module (ice-9 regex)
@@ -142,7 +142,7 @@
       (leave (string-append "herd stop " service))))))
 
 (define (resolve-plan p d)
-  "Resolve P's intent into ordered, independently observable effects."
+  "Resolve P's traits into ordered, independently observable effects."
   (let* ((actions (append (append-map (lambda (t) (trait-actions d t)) (profile-traits p))
                           (append-map (lambda (t)
                                         (catch 'unsupported-profile-trait
@@ -178,7 +178,7 @@
 (define (profile-command d)
   "Offer exactly the profiles supported in this session, plus default."
   (and (pair? (desktop-profiles d))
-       (intent #:name 'switch-profile #:description "Switch the current session profile."
+       (command #:name 'switch-profile #:description "Switch the current session profile."
                #:command "dots-profile" #:argument 'profile
                #:choices (map car (filter list? (checked-plans d profile-resolution))))))
 
@@ -213,17 +213,17 @@
   (define choices
     (map car (filter list? (cdr (checked-plans d profile-resolution)))))
   (if (null? choices) '()
-      (list (intent #:name 'enable-mode #:description "Enable a mode alongside existing modes."
+      (list (command #:name 'enable-mode #:description "Enable a mode alongside existing modes."
                     #:argument 'mode #:choices choices #:command "dots-mode enable")
-            (intent #:name 'disable-mode #:description "Release one mode's effects."
+            (command #:name 'disable-mode #:description "Release one mode's effects."
                     #:argument 'mode #:choices choices #:command "dots-mode disable"))))
 
 (define (remap-commands extra)
   (define choices (map (compose checked-name remap-name) extra))
   (if (null? choices) '()
-      (list (intent #:name 'start-remap #:description "Start a Shepherd remap service."
+      (list (command #:name 'start-remap #:description "Start a Shepherd remap service."
                     #:argument 'remap #:choices choices #:prefix "remap-" #:command "herd start")
-            (intent #:name 'stop-remap #:description "Stop a Shepherd remap service."
+            (command #:name 'stop-remap #:description "Stop a Shepherd remap service."
                     #:argument 'remap #:choices choices #:prefix "remap-" #:command "herd stop"))))
 
 (define* (profile-services d #:optional (extra '()))

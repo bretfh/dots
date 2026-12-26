@@ -13,7 +13,7 @@
            #:trees (map (lambda (dir) (list dir ".vim" ".lua" "/doc/tags" ".txt" ".dict"))
                         '("after" "autoload" "colors" "ftplugin" "plugin"
                           "syntax" "pack" "indent" "compiler"))))
-  (intents (c d)
+  (commands (c d)
     (let ((terminal (desktop-external d 'terminal)))
       (list (editor-intent c d #:unavailable "Vim needs a terminal."
                            #:requires (list (if terminal (symbol->string (component-name terminal))

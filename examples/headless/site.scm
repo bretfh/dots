@@ -30,8 +30,8 @@ description: Read the local time in the configured format.
 ---
 Run `dots-home run show-clock` to print the local time.
 "))))))))
-  (intents (c home)
-    (list (intent #:name 'show-clock #:description "Print the time in your format."
+  (commands (c home)
+    (list (command #:name 'show-clock #:scope 'home #:description "Print the time in your format."
                   #:command "date \"$(cat ~/.config/clock/format)\""))))
 
 (define guest (user #:name "guest" #:applications (list clock-service)))

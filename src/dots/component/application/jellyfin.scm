@@ -8,7 +8,7 @@
   #:use-module (gnu services dbus)
   #:use-module (gnu services desktop)
   #:use-module (dots component)
-  #:use-module (dots component intent)
+  #:use-module (dots command)
   #:export (jellyfin))
 
 ;; Jellyfin 12.4.0, pinned multi-platform index. Sites can select another image.
@@ -26,7 +26,7 @@
     (format #f "Jellyfin at ~a:~a. Read-only library ~a. Configuration and cache under ~a. Image ~a."
             (listen-address c) (listen-port c) (library-path c) (state-path c) (server-image c)))
   (packages (c) '("curl"))
-  (intents (c machine)
+  (commands (c machine)
     (list (http-check #:name 'check-jellyfin #:description "Check the local Jellyfin HTTP health endpoint."
                       #:listener (component-listener c) #:path "/health")))
   (listener (c) (list (listen-address c) (listen-port c)))

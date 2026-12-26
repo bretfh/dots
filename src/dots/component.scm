@@ -302,13 +302,14 @@ asked, so an alternative editor never becomes $EDITOR."
 
 (define-syntax define-component
   (lambda (x)
+    (define (canonical-question q)
+      (if (eq? q 'intents) 'commands q))
     (define (question-id q)
       (datum->syntax #'here (symbol-append 'component- q)))
     (define (method class clause)
       (syntax-case clause ()
         ((q (self arg ...) body ...)
-         (let* ((raw (syntax->datum #'q))
-                (name (if (eq? raw 'intents) 'commands raw))
+         (let* ((name (canonical-question (syntax->datum #'q)))
                 (arity (assq-ref %question-arity name))
                 (given (+ 1 (length #'(arg ...)))))
            (unless arity
@@ -323,7 +324,7 @@ asked, so an alternative editor never becomes $EDITOR."
     (define (check-duplicates clauses)
       (let loop ((seen '()) (cs clauses))
         (unless (null? cs)
-          (let ((q (syntax-case (car cs) () ((q . _) (syntax->datum #'q)))))
+          (let ((q (syntax-case (car cs) () ((q . _) (canonical-question (syntax->datum #'q))))))
             (when (memq q seen)
               (syntax-violation 'define-component "question answered twice" (car cs)))
             (loop (cons q seen) (cdr cs))))))
