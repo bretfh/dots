@@ -127,7 +127,7 @@
                      (open-editor c (desktop-terminal d))
                      (component-launch c)))
       (provides . ,(names (component-provides c)))
-      (login-package . ,(and login (member login sessions) (package-label login)))
+      (login-package . ,(and login (member (package-label login) (map package-label sessions)) (package-label login)))
       (command . ,(component-command c))
       (variables . ,(if primary? (names (map car (component-environment c))) #()))
       (startup . ,(and primary? session (session-start session c d)))
@@ -246,7 +246,9 @@
                     ,@(if c (program-fields d role c primary? sessions) '()))))
               (if placeholder? (cons #f items) items))))))
   (append
-   (append-map role-topics desktop-role-specs)
+   (append-map role-topics
+               (if (desktop? d) desktop-role-specs
+                   (if (pair? (desktop-agents d)) (list (assq 'agent desktop-role-specs)) '())))
    (map (lambda (c)
           `((kind . "application") (name . ,(program c))
             (source . ,(or (origin d c) (origin d 'applications)))

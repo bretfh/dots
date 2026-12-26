@@ -1,6 +1,6 @@
 ;;; Counterexamples from the review. Exercise public values and native Guix records.
 (use-modules (dots) (dots tools inspect) (dots tools commands)
-             (dots desktop) (dots component agent base)
+             (dots desktop) (dots desktop login) (dots component agent base)
              (gnu system) (gnu bootloader) (gnu services)
              (guix gexp) (guix packages) (oop goops) (srfi srfi-1) (srfi srfi-64))
 (test-begin "contracts")
@@ -101,6 +101,21 @@
   (assq-ref (topic (machine-index (machine #:host "test" #:system native)) "networking") 'input-policy))
 (test-equal "class policy is visible" "drop"
   (assq-ref (topic (machine-index host) "networking") 'input-policy))
+(test-assert "only the secondary session gets an environment overlay"
+  (let ((files (session-files (view (list niri sway)))))
+    (and (= 1 (length files))
+         (string-contains (plain-file-content (cadar files)) "export EDITOR="))))
+(test-assert "headless agents have no desktop record"
+  (let ((u (user #:name "guest" #:agents (list qwen-code))))
+    (home-components? (user-components u host))))
+(define-component conflicting <desktop-environment>
+  (packages (c) '())
+  (system-services (c m) (list (service service-kind-for-session #f))))
+(test-error "two sessions disagree about the same System service" #t
+  (machine-services
+   (machine #:host "test" #:class <guest>
+            #:users (list (member-of-session "first")
+                          (user #:name "second" #:desktop (desktop (session conflicting)))))))
 (define failures (test-runner-fail-count (test-runner-current)))
 (test-end "contracts")
 (exit (zero? failures))

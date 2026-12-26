@@ -13,6 +13,7 @@
   #:use-module (dots site services hardening)
   #:use-module (dots site user)
   #:use-module (dots desktop)
+  #:use-module (dots desktop login)
   #:use-module (dots desktop profile base)
   #:use-module (gnu services)
   #:use-module (gnu services base)
@@ -92,13 +93,27 @@
 (define-method (machine-session-packages (m <machine>))
   (if (home-only? m) '() (collect-session-packages m)))
 
+(define (machine-desktops m)
+  (filter-map (lambda (u)
+                (let ((d (resolve user-components u m))) (and (desktop? d) d)))
+              (resolve machine-users m)))
+
 (define (collect-session-packages m)
-  "Collect the login entries of all users on M, once per package."
-  (delete-duplicates
-   (append-map (lambda (u)
-                 (let ((d (resolve user-components u m)))
-                   (if d (desktop-sessions d) '())))
-               (resolve machine-users m))))
+  "Use one login entry per package, even when users have different overrides."
+  (let ((entries
+         (append-map
+          (lambda (d)
+            (filter-map
+             (lambda (s)
+               (let ((pkg (resolve component-session s d)))
+                 (and pkg (list pkg s (session-overrides d s)))))
+             (desktop-compositors d)))
+          (machine-desktops m))))
+    (map (lambda (pkg)
+           (let ((custom (find (lambda (e) (and (equal? pkg (car e)) (pair? (third e)))) entries)))
+             (if custom (login-package pkg (second custom)) pkg)))
+         (delete-duplicates (map car entries)))))
+
 (define-generic machine-services)
 (define-generic machine-name-service-switch)
 (define-generic machine-kernel-arguments)
@@ -171,10 +186,19 @@
 (define (application-services m base)
   "Add each missing service dependency once."
   (define apps (resolve machine-applications m))
+  (define sessions
+    (delete-duplicates (append-map desktop-compositors (machine-desktops m)) eq?))
+  (define (add s result)
+    (let ((prev (find (lambda (x) (eq? (service-kind s) (service-kind x))) (append base result))))
+      (cond ((not prev) (cons s result))
+            ((equal? (service-value s) (service-value prev)) result)
+            (else (error "conflicting session System services" (service-type-name (service-kind s)))))))
   (resolve application-endpoints m)
-  (let* ((provided (append-map (lambda (app) (resolve component-system-services app m)) apps))
+  (let* ((provided (fold-right add
+                               (append-map (lambda (app) (resolve component-system-services app m)) apps)
+                               (append-map (lambda (s) (resolve component-system-services s m)) sessions)))
          (installed (map service-kind (append base provided)))
-         (required (delete-duplicates (append-map component-system-dependencies apps) eq?)))
+         (required (delete-duplicates (append-map component-system-dependencies (append apps sessions)) eq?)))
     (append (map (lambda (kind) (service kind))
                  (remove (lambda (kind) (memq kind installed)) required))
             provided)))

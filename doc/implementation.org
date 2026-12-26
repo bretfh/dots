@@ -26,7 +26,7 @@ and integrated sessions may also require System services. Guix owns files,
 packages and generations. The CLI, MCP and graphical help present the same
 answers. Loading editable Scheme is code execution.
 
-* Work [3/8]
+* Work [4/8]
 ** DONE 1. Reproduce the failures
 - [X] Compare actual boot targets, timezone and packages with reports,
   including an inherited OS and a server without a user.
@@ -44,12 +44,12 @@ answers. Loading editable Scheme is code execution.
 - [X] Define precedence for an existing OS and class policy. Remove silent
   overrides. Offer stock guest, workstation and hardening transformations.
 - [X] Keep ordinary Guix entry points and check policies on both paths.
-** NEXT 4. Separate Home, session and System
-- [ ] Compose files, agents, models, services and applications without
+** DONE 4. Separate Home, session and System
+- [X] Compose files, agents, models, services and applications without
   graphical state. Resolve session environment, keys and startup per provider.
-- [ ] Include System requirements of integrated sessions once per machine.
+- [X] Include System requirements of integrated sessions once per machine.
   Check a shared session with two accounts and reject conflicts.
-** TODO 5. Commands and optional modes
+** NEXT 5. Commands and optional modes
 - [ ] Give an operation one identity, argument contract and context.
   Resolve bindings by identity, reject ambiguous names before execution
   and keep Home operations independent of session order.
@@ -98,3 +98,5 @@ belong to the owner after review. Publication is separate.
 - Stage 2 :: Four System parity failures now pass. The isolated two-Home comparison reports setup-environment. Site, desktop, agent and independent acceptance suites pass.
 
 - Stage 3 :: Added native guest-system, workstation-system and hardened transformations. Explicit OS hardware and input policy are identified in the report. Six new policy and native-record checks pass, as do all 29 personal acceptance checks.
+
+- Stage 4 :: Headless contributions use a separate record. Shared session services, conflicting services and secondary-session EDITOR checks are covered. Built and checked the actual Sway login entry. Personal, site, desktop and agent suites pass.

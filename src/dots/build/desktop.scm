@@ -5,6 +5,7 @@
   #:use-module (gnu home services desktop)
   #:use-module (gnu home services sound)
   #:use-module (dots desktop)
+  #:use-module (dots desktop login)
   #:use-module (dots desktop theme switch)
   #:use-module (dots component agent usage)
   #:use-module (dots desktop profile base)
@@ -18,7 +19,7 @@
        '())
    (list (service home-xdg-configuration-files-service-type
                   (append (if (desktop? d)
-                              (switchable-config-files d home)
+                              (append (session-files d) (switchable-config-files d home))
                               (desktop-config-files d))
                           extra-config))
          (simple-service 'desktop-home-files home-files-service-type

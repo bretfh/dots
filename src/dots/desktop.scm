@@ -9,8 +9,10 @@
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
   #:use-module (dots component)
+  #:use-module (dots home)
+  #:re-export (home-components)
   #:use-module (dots site input)
-  #:export (desktop desktop? desktop-with-theme home-components compose-home define-desktop desktop-role-specs desktop-source
+  #:export (desktop desktop? desktop-with-theme compose-home extend-home session-environment define-desktop desktop-role-specs desktop-source
             desktop-named-roles desktop-roles desktop-all desktop-primaries desktop-active
             desktop-session desktop-provider desktop-providers desktop-external desktop-session-roles
             desktop-model-components desktop-alternatives desktop-for-session desktop-editor-launch
@@ -37,16 +39,21 @@
       ((_ type constructor maker predicate fields specs named
           ((key plural role doc) ...) extra ...)
        (with-syntax (((one ...) (map accessor #'(key ...)))
-                     ((many ...) (map accessor #'(plural ...))))
+                     ((many ...) (map accessor #'(plural ...)))
+                     ((raw ...) (generate-temporaries #'(plural ...))))
          #'(begin
              (eval-when (expand load eval)
                (define fields '((key . plural) ...)))
              (define specs (list (list 'key 'plural role doc) ...))
              (define-record-type* type constructor maker
                predicate
-               (plural many (default '())) ...
+               (plural raw (default '())) ...
                extra ...)
              (export one ... many ...)
+             (define (many d)
+               (cond ((desktop? d) (raw d))
+                     ((eq? 'key 'agent) (home-agents d))
+                     (else '()))) ...
              (define (one d) (desktop-provider d 'key)) ...
              (define (named d) (list (cons 'plural (many d)) ...))))))))
 
@@ -62,31 +69,55 @@
    (wallpaper  wallpapers  <wallpaper>  "Draws the desktop background.")
    (toolkit    toolkits    <toolkit>    "Applies shared settings to applications.")
    (agent      agents      <agent>      "Handles prompts and assisted tasks."))
-  (mcp-servers desktop-mcp-servers (default '()))
-  (skills      desktop-skills (default '()))
-  (instructions desktop-instructions (default #f))
-  (themes      desktop-themes      (default '()))
-  (models      desktop-models      (default '()))
-  (profiles    desktop-profiles    (default '()))
-  (theme       desktop-theme (default #f))
+  (mcp-servers %desktop-mcp-servers (default '()))
+  (skills      %desktop-skills (default '()))
+  (instructions %desktop-instructions (default #f))
+  (themes      %desktop-themes      (default '()))
+  (models      %desktop-models      (default '()))
+  (profiles    %desktop-profiles    (default '()))
+  (theme       %desktop-theme (default #f))
   (keyboard    desktop-keyboard    (default %default-keyboard))
-  (assets      desktop-assets      (default #f))
-  (sources desktop-sources (default '()))
-  (applications desktop-applications (default '()))
-  (session-roles desktop-session-roles (default '()))
-  (server-inputs declared-servers (default '()))
-  (skill-inputs declared-skills (default '()))
-  (graphical? graphical? (default #f))
-  (model-components desktop-model-components (default '())))
+  (assets      %desktop-assets      (default #f))
+  (sources %desktop-sources (default '()))
+  (applications %desktop-applications (default '()))
+  (session-roles %desktop-session-roles (default '()))
+  (server-inputs %declared-servers (default '()))
+  (skill-inputs %declared-skills (default '()))
+  (model-components %desktop-model-components (default '())))
 
-(define (desktop? value)
-  (and (composition? value) (graphical? value)))
+(define desktop? composition?)
 
-(define (home-components apps agents models servers skills sources)
-  "Independent contributions, with no session, theme or login services."
-  (check-roles
-   (%composition (applications apps) (agents agents) (models models)
-                 (server-inputs servers) (skill-inputs skills) (sources sources))))
+;; Keep old queries working for site components during the API transition.
+(define-syntax-rule (shared-accessor public raw other)
+  (define (public d) (if (desktop? d) (raw d) (other d))))
+
+(shared-accessor desktop-mcp-servers %desktop-mcp-servers home-servers)
+(shared-accessor desktop-skills %desktop-skills home-skills)
+(shared-accessor desktop-instructions %desktop-instructions home-instructions)
+(shared-accessor desktop-models %desktop-models home-models)
+(shared-accessor desktop-sources %desktop-sources home-sources)
+(shared-accessor desktop-assets %desktop-assets home-assets)
+(shared-accessor desktop-applications %desktop-applications home-applications)
+(shared-accessor declared-servers %declared-servers home-server-inputs)
+(shared-accessor declared-skills %declared-skills home-skill-inputs)
+(shared-accessor desktop-model-components %desktop-model-components home-model-components)
+(shared-accessor desktop-session-roles %desktop-session-roles (const '()))
+(shared-accessor desktop-profiles %desktop-profiles (const '()))
+(shared-accessor desktop-theme %desktop-theme (const #f))
+(shared-accessor desktop-themes %desktop-themes (const '()))
+
+(define* (extend-home d #:key (applications (desktop-applications d))
+                      (instructions (desktop-instructions d))
+                      (servers (declared-servers d)) (skills (declared-skills d))
+                      (assets (desktop-assets d)))
+  "Add site contributions without manufacturing an empty desktop."
+  (if (desktop? d)
+      (check-roles (%composition (inherit d) (applications applications)
+                                 (instructions instructions) (server-inputs servers)
+                                 (skill-inputs skills) (assets assets)))
+      (home-components applications (home-agents d) (home-models d)
+                       servers skills (home-sources d)
+                       #:instructions instructions #:assets assets)))
 
 (define (desktop-with-theme d t)
   "Render a variant while preserving the source of the site selection."
@@ -96,7 +127,7 @@
   "Combine a user's independent components with the optional desktop."
   (cond
    ((not extra) base)
-   ((not base) (%composition (inherit extra) (assets assets)))
+   ((not base) (extend-home extra #:assets assets))
    (else
     (check-roles
      (%composition
@@ -253,7 +284,7 @@
                   (%composition (inherit base)
                             (sources (append 'sources* (desktop-sources base))) entry ...)
                   'sources*)))
-            #'(check-roles (%composition (graphical? #t) (sources 'sources*) entry ...)))))
+            #'(check-roles (%composition (sources 'sources*) entry ...)))))
     (syntax-case stx ()
       ((_ #:name name (tag base) rest ...)
        (eq? 'inherit (syntax->datum #'tag))
@@ -287,8 +318,9 @@ list, so the notifier and the bar come up before the wallpaper."
 
 (define (desktop-all d)
   "Every component D declares, including explicit alternatives."
-  (append (concatenate (desktop-roles d)) (desktop-applications d)
-          (desktop-model-components d)))
+  (if (home-components? d) (home-members d)
+      (append (concatenate (desktop-roles d)) (desktop-applications d)
+              (desktop-model-components d))))
 
 (define (desktop-session d)
   "The primary session, or #f on a desktop without a session."
@@ -509,6 +541,10 @@ to override the selected provider. Reject duplicate names before rendering."
 (define (desktop-environment d)
   "Environment variables D's primaries put in every login shell."
   (append-map component-environment (desktop-primaries d)))
+
+(define (session-environment d session)
+  "Environment for SESSION. A plain login keeps the primary choices."
+  (desktop-environment (desktop-for-session d session)))
 
 (define (desktop-login-script d)
   "What a login shell does on a bare tty1, where no display manager handed off

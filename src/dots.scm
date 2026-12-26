@@ -10,6 +10,7 @@
   #:use-module (dots component intent)
   #:use-module (dots component)
   #:use-module (dots desktop)
+  #:use-module (dots home)
   #:use-module (dots site input)
   #:use-module (dots component shell base)
   #:use-module (dots desktop profile base)
@@ -63,7 +64,7 @@
                site framework-root site? site-machines site-users site-root load-site
                guest-system workstation-system hardened
                define-machine machine machine-named machine-host-name machine-users machine-groups machine-services machine-packages
-               user user-name user-desktop user-components user-services user-packages user-environment
+               user user-name user-desktop user-components home-components? home-members user-services user-packages user-environment
                user->account user->home machine->operating-system machine-session-packages
                site-vm select-home select-system select-user select-machine deploy-targets
                <machine> <user> <system-application> machine-applications component-system-services
@@ -76,7 +77,7 @@
                component-home-files component-etc-files component-install-services
                component-servers component-skills component-environment component-autostart
                desktop-source desktop-primaries desktop-session desktop-provider desktop-providers
-               desktop-for-session component-provides session-start open-editor terminal-exec))
+               desktop-for-session session-environment component-provides session-start open-editor terminal-exec))
 
 ;; Each form is both a usable declaration and a specimen for inspection.
 ;; Do not evaluate text supplied to the CLI.

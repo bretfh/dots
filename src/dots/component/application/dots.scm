@@ -52,27 +52,26 @@ Capture the site directory while loading site.scm, before selecting a machine."
     (unless (and base (pair? (desktop-agents base)))
       (error "site-tools requires at least one agent"))
     (with-site-tools
-     (desktop (inherit base) (applications (cons site-cli (desktop-applications base))))
+     (extend-home base #:applications (cons site-cli (desktop-applications base)))
      #:root root #:machines (list machine) #:notes notes #:skills skills #:servers servers)))
 
 (define* (with-site-tools d #:key root machines notes (skills '()) (servers '()))
   "Extend D with inspection of ROOT, the site's notes and optional extra tools."
   (let ((framework (framework-root)))
-    (desktop
-     (inherit d)
-     (skills (cons (dots-skill machines #:notes (and notes (local-file notes)))
-                   (append skills (declared-skills d))))
-     (instructions
-      (lambda (client home)
-        (let ((selected (agent-skills client home)))
-          (and (member "dots" (map skill-name selected))
-               (member "dots" (map mcp-server-name (agent-servers client home)))
-               (dots-instructions root #:framework framework #:skills selected)))))
-     (mcp-servers
-      (append (declared-servers d)
-              (list (dots-server framework #:site root
-                                 #:load-dirs (site-load-dirs)))
-              servers)))))
+    (extend-home
+     d
+     #:skills (cons (dots-skill machines #:notes (and notes (local-file notes)))
+                    (append skills (declared-skills d)))
+     #:instructions
+     (lambda (client home)
+       (let ((selected (agent-skills client home)))
+         (and (member "dots" (map skill-name selected))
+              (member "dots" (map mcp-server-name (agent-servers client home)))
+              (dots-instructions root #:framework framework #:skills selected))))
+     #:servers (append (declared-servers d)
+                       (list (dots-server framework #:site root
+                                          #:load-dirs (site-load-dirs)))
+                       servers))))
 
 (define* (dots-server root #:key site (load-dirs '()))
   "Run the framework in ROOT against the declared SITE."

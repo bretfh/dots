@@ -110,8 +110,10 @@ the site's selections. An empty list opts out of that category."
     '())
 
   ((system-services c machine)
-    "Guix System services contributed by a machine application."
-    (error "missing system-services method" (component-name c)))
+    "Guix System services required by this session or application on MACHINE."
+    (if (is-a? c <system-application>)
+        (error "missing system-services method" (component-name c))
+        '()))
 
   ((inputs c)
     "Return a file selection rule for this instance, or #f for no imports."
