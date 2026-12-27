@@ -33,7 +33,7 @@ it. Use =--desktop= on its own for a fresh desktop, or combine it with
 (define owner
   (user #:name "ada" #:dots "dots" #:programs (list emacs)))
 
-(site #:machines (list (machine #:host "laptop" #:users (list owner))))
+(site (machine #:host "laptop" #:users (list owner)))
 #+end_src
 
 In =~/mydots= use =dots explain emacs= and =dots build home=. With multiple machines
@@ -47,15 +47,18 @@ Keep credentials outside the inputs. Site code is executable Guile.
 | Keep the same selection as directories change | =#:programs (list emacs vim)= |
 | Use only explicit file mappings | =#:programs '()= |
 | Install =dots/mail/mail.el= under =~/.config/emacs/modules/= | =#:config-files '(("emacs/modules/mail.el" "mail/mail.el"))= |
+| Set account details | =#:comment "Ada"=, =#:groups '("audio" "video")= |
+| Choose shells in preference order, login shell first | =#:shells (list bash zsh)= |
+| Install a named set of tools | =#:package-groups (list build-tools rust-tools)= |
 | Install additional tools or services | =#:packages= or =#:services= |
 | Add applications independent of a session | =#:applications= |
-| Choose agent integrations | =#:agents=, =#:models=, =#:mcp-servers=, =#:skills= |
+| Choose agent integrations | =#:agents=, =#:models=, =#:mcp-servers=, =#:skills=, =#:instructions= |
 
 Each component declares accepted inputs. For example, Emacs accepts
 =init.el=, =early-init.el=, =theme.el= and Lisp files under =lisp/=.
 Use =#:config-files= for other paths. Check the preview before building.
 Files in the Guix store are readable by other accounts.
-A matching file never selects a primary editor. Unknown files remain
+Matching a file leaves the editor choice unchanged. Unknown files remain
 unclaimed. Symlinks along imported paths and overlapping destinations
 are errors. See [[file:../src/dots/component/import.scm][the importer]].
 
@@ -70,7 +73,9 @@ workstation. For example, a headless user can ask about services.
         #:agent-tools (site-tools)))
 #+end_src
 
-=site-tools= installs the CLI, an MCP server definition, instructions and
+Pass a Guix file-like object as =#:instructions= for personal instructions.
+=site-tools= keeps those instructions alongside the generated guidance.
+It installs the CLI, an MCP server definition, instructions and
 a Dots skill with a machine reference. The server needs Guix and access
 to the framework and site paths used at build time. A disposable VM has
 its own filesystem. Use =dots-home= there to inspect its built snapshot.
@@ -99,20 +104,116 @@ declared path before starting it. Dots never downloads model weights.
 
 * Add a desktop
 
-Add =#:desktop desk= to the user and define =desk= before the user.
+Use =#:desktop niri= on the user for Niri with the default programs.
+To share your choices across sessions, define =desk= before the user
+and select it with =#:desktop desk=.
 
 #+begin_src scheme
 (define-desktop desk
   (inherit default-desktop)
   (session niri sway)
-  (picker wofi fuzzel)
-  (editor emacs vim))
+  (picker wofi)
+  (editor emacs)
+  (applications (list vim)))
 #+end_src
 
-Both sessions use Waybar. Wofi handles the picker and Fuzzel remains
-installed. To use Fuzzel instead, reverse the two. =dots explain picker=
-traces the declaration. =dots why wofi= traces the package. See the
+Both sessions use Waybar, Wofi and Emacs. Vim is also installed. To
+select Vim in Sway alone, use =(session niri (with-components sway
+#:editor vim))= and omit the =applications= clause. =dots explain picker=
+traces the shared choice. =dots why wofi= traces the package. See the
 [[file:guide.org][desktop guide]] for a custom component and an integrated session.
+
+** What comes with a desktop
+
+[[file:../src/dots/desktop/defaults.scm][default-desktop]] chooses Niri, Emacs, Alacritty, Ef Dream and GTK.
+It also selects the first column of programs below. Sessions share those
+choices when they can. Try =(session niri sway stumpwm)= in the example.
+
+| Job | Niri and Sway | StumpWM on X11 |
+|-----+---------------+----------------|
+| Panel | Waybar | Native mode line |
+| Application and command menus | Fuzzel | Rofi |
+| Notifications | Mako | Dunst |
+| Lock and idle | GTKLock and swayidle | i3lock and xss-lock |
+| Clipboard | wl-clipboard | xclip |
+| Region capture | Niri screenshot or grimshot on Sway | scrot |
+
+For a session with built-in roles, its own implementation takes precedence.
+For instance Harbor supplies the panel, picker, wallpaper, lock and idle
+handling. It still uses the selected terminal, editor and notifier.
+
+The Home provides D-Bus and PipeWire. Selecting Mako or Dunst brings
+=notify-send=. The three managed sessions expose =capture-region=,
+=play-pause=, =next-track= and =previous-track= through the command menu.
+Inspect the exact selection using =dots explain bar= and =dots why libnotify=.
+
+The bundled Eww panel uses Babashka from the Nonguix channel.
+Set =(bar eww)= to select it for all three sessions. To try it on Sway alone,
+use =(session niri (with-components sway #:bar eww) stumpwm)=. Its
+Babashka process runs with Eww in that login. It follows the current
+session and reads media controls from MPRIS. No personal Yuck files,
+background server or editor configuration are required.
+
+** Choose applications for one login
+
+Guix System supplies coreutils, Guile, man-db, wget, xz and other base
+packages. The [[file:../src/dots/package-groups.scm][package groups]] in =default-desktop= add the following to Home.
+
+| Group | Contents |
+|-------+----------|
+| =daily-tools= | Git, Git LFS, curl, htop, tmux, zip, unzip, ripgrep, fd and jq |
+| =desktop-tools= | pavucontrol, gammastep, mpv and ImageMagick |
+| =desktop-fonts= | Liberation, DejaVu and Noto |
+
+Use =dots why pavucontrol= to inspect a package's group. Installing
+Gammastep leaves its schedule and location up to you. To choose a smaller
+set, override the inherited field with =(package-groups (list daily-tools))=.
+
+Both logins below get those desktop defaults and Emacs with Lisp support.
+Only =dev= gets build tools, Rust, an SSH agent and local KVM access.
+
+#+begin_src scheme
+(use-modules (dots))
+
+(define-desktop desk
+  (inherit default-desktop)
+  (session niri sway stumpwm))
+
+(define developer
+  (user #:name "dev" #:desktop desk
+        #:package-groups (list build-tools rust-tools)
+        #:applications (list ssh-client kvm)))
+(define guest (user #:name "guest" #:desktop desk))
+
+(site (machine #:host "demo" #:users (list developer guest)))
+#+end_src
+
+Use =#:package-groups= on a bootable machine for system-wide tools or
+on a user for just that login. Other choices include =programming-fonts=,
+=media-tools=, =game-development=, =emulation-tools=, =infrastructure-tools=
+and =clojure-extras= (Leiningen, clj-kondo and clojure-lsp from Nonguix).
+To group your own tools, include =(package-group 'writing '("pandoc" "aspell"))=
+in the same list. Groups only install packages. Applications can also
+configure files, account access and services, even without a desktop.
+
+| Selection | What it supplies |
+|-----------+------------------|
+| =common-lisp= | SBCL and Slynk. With =#:dots "dots"= the component imports =dots/common-lisp/source-registry.conf.d/*.conf=. |
+| =guile-development= | Guile, Readline, color support and Ares. |
+| =clojure-development= | Clojure and the Clojure CLI. |
+| =ssh-client= | OpenSSH and an empty agent for this login. Load identities with =ssh-add=. The component leaves =~/.ssh/config= alone. |
+| =network-tools= | NetworkManager, nmcli, the applet and netdev membership. |
+| =external-display= | ddcutil, device rules and i2c membership. |
+| =chrome= and =evince= | Browser and PDF handlers. Chrome requires Nonguix. Use =(make <chrome> #:default? #f)= to leave URL associations alone. |
+| =kvm= | QEMU and membership in kvm. |
+| =vm-manager= | virt-manager, virt-viewer, virsh and membership in libvirt and kvm. |
+
+Use =(make <common-lisp> #:libraries '("sbcl-cl-ppcre"))= to include
+libraries. Use =(make <network-tools> #:background-scan? #t)= only if
+background processes need Wi-Fi scans. The rule covers *all* netdev
+members on the machine. A component may contribute System services and
+account groups as well as Home files. Test those changes with a VM or a
+System build. A Home generation cannot update system groups.
 
 ** Start Emacs
 
@@ -122,8 +223,22 @@ history, saved positions and matching delimiters. Opening a file goes
 straight to it. On an empty launch try =C-h t= for the tutorial, =C-h k=
 to describe a key or =M-x dots-welcome= to return to the welcome page.
 
-Choose =(editor vanilla-emacs)= to skip the starter. When pinning
-imports, use the same editor instance in =#:programs=. An existing init
+Open a REPL from the welcome page or run one of these commands.
+
+| Language | Emacs command | Runtime |
+|----------+---------------+---------|
+| Guile | =M-x run-guile= | Geiser and Guile |
+| Common Lisp | =M-x sly= | SLY and SBCL |
+| Clojure | =M-x dots-clojure= | The local Guix Clojure jar |
+
+For Clojure projects, =M-x cider-jack-in-clj= uses the project's dependencies
+and may need a network connection. The three starter REPLs work offline.
+The starter only defines =dots-clojure= when it runs. A personal init can
+use the installed Emacs packages directly.
+
+Choose =(editor vanilla-emacs)= to skip the starter and Lisp tools.
+Use =(editor (make <emacs> #:lisps? #f))= to keep the starter alone. When you customize the editor,
+its configuration also governs matching imports in =#:programs=. An existing init
 or early init takes precedence. Before importing an init, =dots update-home=
 checks for unmanaged files in the usual Emacs locations and stops on a
 conflict. Decide which file to keep before migrating.
@@ -149,52 +264,58 @@ To opt into a daemon, add
   (make <emacs> #:daemon? #t #:extensions '("emacs-sly" "emacs-ef-themes") #:theme? #t))
 #+end_src
 
-Use =(editor writing vim)= and =#:programs (list writing)=. The optional
+Use =(editor writing)= and =#:programs (list writing)=. The optional
 theme bridge is generated separately at =~/.config/dots/emacs/theme.el=.
 Load it from your own init if desired.
 
 * Select a machine
 
-| Machine declaration | Result |
-|---------------------+--------|
-| =#:host= and =#:users= | A Home target. The VM command supplies a test OS. |
-| =#:system= | Extend an existing Guix operating-system. |
-| =#:class <guest>= | A bootable guest with a virtual disk and serial console. |
-| Custom subclass of =<workstation>= | Specialize hardware and policy using GOOPS. |
-
-Add =#:packages=, =#:services= and =#:applications= to a System machine.
-Reuse a user object on several hosts. For different behavior on a class of
-machine, specialize =(user-desktop user machine)= or =(user-services user machine)=.
-Use ordinary Guile imports if you decide to split the file.
-
-In a REPL started from the site with Dots on the load path, evaluate
-=(use-modules (dots))= and =(define inventory (load-site))=. Inspect
-=(site-machines inventory)= or construct Guix values with
-=(select-home inventory #:host "laptop" #:user "ada")= and
-=(select-system inventory #:host "cache")= for the corresponding sites.
-
-** Start from a Guix operating-system
+End =site.scm= with one or more machines. Use =(apply site machines)=
+if you already have a list. A login can belong to several machines.
 
 #+begin_src scheme
 (use-modules (dots))
-(define base (guest-system #:host "cache" #:timezone "Etc/UTC"))
-(site #:machines
-      (list (machine #:host "cache" #:system (hardened base)
-                     #:packages '("hello"))))
+(define ada (user #:name "ada" #:desktop niri))
+(define laptop (machine #:host "laptop" #:users (list ada)))
+(define tower (machine #:host "tower" #:users (list ada)))
+(site laptop tower)
 #+end_src
 
-=guest-system= and =workstation-system= return native Guix records.
-Supply =#:file-systems= and the appropriate =#:bootloader= for a workstation.
-=hardened= adds the Dots policy once. With =#:system= the supplied OS
-owns its hardware, bootloader, kernel and timezone. Dots adds the declared
-users, packages and service contributions. A class-built OS includes the
-Dots hardening policy by default. Inspect the resulting record with
-=select-system=. See [[file:guide.org::*Explore a site from Guile][the REPL walkthrough]] for dispatch and source lookup.
+These machines supply Home targets. The VM command provides a disposable
+System for testing. For a bootable machine, choose a class or supply
+=#:bootloader= and =#:file-systems= directly.
+
+#+begin_src scheme
+(use-modules (dots))
+(define cache
+  (machine #:host "cache" #:class <guest> #:timezone "Etc/UTC"
+           #:packages '("hello")))
+(site cache)
+#+end_src
+
+=<guest>= supplies a virtual disk and serial console. =<workstation>=
+uses EFI and desktop services by default. Supply the workstation's mounts
+with =#:file-systems=. System machines accept =#:packages=, =#:services=
+and =#:applications=. Dots adds the hardening policy when constructing
+the Guix operating system.
+
+For host-specific methods, =(define-machine cache <guest> #:packages
+'("hello"))= declares the subclass =<cache>= and the instance =cache=
+together. Import =(oop goops)= to specialize =machine-services= or
+=(user-desktop user machine)= on that class. Ordinary Guile imports work
+if you split the site into modules.
+
+From a site REPL with Dots on the load path, evaluate
+=(use-modules (dots))= and =(define inventory (load-site))=. Inspect
+=(site-machines inventory)=. For the first site, try
+=(select-home inventory #:host "laptop" #:user "ada")=. For the second,
+=(select-system inventory #:host "cache")= returns a Guix operating system.
+See the [[file:guide.org::*Explore a site from Guile][REPL walkthrough]] for dispatch and source lookup.
 
 * Serve applications
 
-Run =dots applications= from anywhere to preview each declaration,
-its defaults, services and health checks. In a new directory, try
+Run =dots applications= from anywhere to preview the server templates,
+their defaults, services and health checks. In a new directory, try
 =dots init --server jellyfin --host media=. Set the library path in
 =site.scm=, then run =dots explain jellyfin= and =dots build vm --host media=.
 The library path refers to the guest filesystem when testing in a VM.
@@ -220,11 +341,10 @@ or CIDR blocks once. Here the site supplies the network and the library.
 (use-modules (dots))
 
 (define lan '("192.0.2.0/24"))
-(site #:machines
-      (list (machine #:host "home" #:class <guest>
+(site (machine #:host "home" #:class <guest>
                      #:applications
                      (list (guix-publish #:access lan)
-                           (jellyfin #:library "/srv/music" #:access lan)))))
+                           (jellyfin #:library "/srv/music" #:access lan))))
 #+end_src
 
 Replace the example network with your own. Omitting =#:access= keeps
@@ -232,8 +352,8 @@ the service local. Providing it selects all IPv4 interfaces by default.
 Use =#:listen= for a particular address and =#:port= to change the port.
 =dots explain networking= shows the rules and =dots explain jellyfin=
 shows the image, paths, listener, permitted clients and health check.
-Dots rejects overlapping listeners. On an inherited OS the existing
-firewall must also permit the requested traffic.
+Dots checks for overlapping listeners and includes the declared access
+rules in the machine's firewall.
 
 For a mounted library, pass =#:requires '(mount-music)= with the actual
 Shepherd provision of your mount. Open the Jellyfin web interface and
@@ -252,6 +372,32 @@ current directory aside and restore the saved configuration with the
 matching image. Check the server ID from =/System/Info/Public= and
 verify your libraries and accounts. Back up media separately.
 
+** Virtual machines
+
+In an empty directory, run =dots init --host lab --server vm-host=.
+Give a login management access by adding =vm-manager= to its applications.
+The guest class below supplies a disposable operating system for testing.
+
+#+begin_src scheme
+(use-modules (dots))
+(site
+ (machine #:host "lab" #:class <guest>
+          #:users (list (user #:name "operator" #:applications (list vm-manager)))
+          #:applications (list (vm-host #:platforms '("aarch64")))))
+#+end_src
+
+=(vm-host)= enables libvirt and virtlogd. The optional platforms list
+enables binfmt for foreign binaries. Network addresses, DHCP reservations
+and SSH host aliases belong to the site.
+
+A guest receiving a read-only virtio 9p library can order Jellyfin
+after the share. The host must export a share with the matching tag.
+
+#+begin_src scheme
+(list (mount-9p #:tag "music" #:target "/srv/media")
+      (jellyfin #:library "/srv/media" #:requires '(mount-music)))
+#+end_src
+
 * Inspect and run the same operation
 
 A component can declare an action even on a headless machine. Put this
@@ -266,14 +412,21 @@ an ordinary =use-modules= import.
     (list (command #:name 'greet #:scope 'home #:description "Say hello." #:command "hello"))))
 #+end_src
 
-The command name connects its provider, shortcut and argument contract.
+To add a shortcut for this user, put the following clause in =desk=.
+
+#+begin_src scheme
+(bindings (list (key-binding "Mod+G" 'greet)))
+#+end_src
+
+Managed Niri and Sway sessions now run =dots-home run greet= on that
+shortcut. Try =dots explain Mod+G= or =dots explain Mod4+G= to trace it.
 =#:scope 'home= makes it available regardless of the active session. A
 Home or System command cannot shadow a session command. Two different
 sessions can supply different implementations of the same name. Use =dots commands= or
 the MCP tool =commands= to list the site's commands. =dots-home commands=
 lists the built generation. Add =--json= to either CLI command for the
 session, provider, bindings, requirements, source and invocation type.
-The older =intents= listing omits native-only entries.
+Use =Mod+P= in Niri or Sway to search commands. =Mod+D= opens applications.
 
 Use =#:command= for a shell command, =#:native? #t= for an operation
 available only inside the session, or =#:unavailable= with a reason.
@@ -281,7 +434,7 @@ Only the first can run through =dots-home run=. Two providers declaring
 the same operation in one session are an error.
 
 =dots-home run greet= executes the declaration as the logged-in user.
-For graphical sessions the runner matches =XDG_CURRENT_DESKTOP= and
+For session commands the runner matches =XDG_CURRENT_DESKTOP= and
 rejects missing or ambiguous matches. A headless declaration needs no
 session. An operation with =#:file? #t= accepts an optional path. An
 operation with =#:argument 'model #:choices '("small")= requires one of

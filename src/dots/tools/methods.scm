@@ -10,14 +10,15 @@
   #:use-module (guix derivations)
   #:use-module (dots component)
   #:use-module (dots desktop)
-  #:use-module (dots desktop profile base)
+  #:use-module (dots desktop mode base)
   #:use-module (dots site machine)
   #:use-module (dots site user)
   #:use-module (dots site)
   #:use-module (dots desktop theme base)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
-  #:export (method-chain profile-report machines-report desktop-report component-report generic-report
+  #:export (method-chain method-documentation generic-documentation
+            mode-report machines-report desktop-report component-report generic-report
             agent-fields question-generics reference-markdown lineage pick-machine pick-user))
 
 (define (name-of class) (symbol->string (class-name class)))
@@ -57,10 +58,10 @@
                             (machine-users m))))))
         machines)))
 
-(define (profile-report p d)
-  (let ((plan (profile-resolution p d)))
+(define (mode-report p d)
+  (let ((plan (mode-resolution p d)))
     `((name . ,(car plan))
-      (traits . ,(list->vector (map (lambda (t) (format #f "~a" t)) (profile-traits p))))
+      (traits . ,(list->vector (map (lambda (t) (format #f "~a" t)) (mode-traits p))))
       (optional-traits . ,(list->vector (map (lambda (t) (format #f "~a" t)) (optional-traits p))))
       (unsupported . ,(and (not (list? plan)) (format #f "~a" (cdr plan))))
       (effects . ,(if (list? plan) (list->vector (map car (cdr plan))) #())))))
@@ -84,22 +85,22 @@
                                         (primary . ,(memq-primary? c d))
                                         ,@(if (is-a? c <agent>) (agent-fields c d) '())))
                                     components)))))
-                     (desktop-named-roles d)))
+                     (installed-roles d)))
       (sessions . ,(list->vector
                     (map (lambda (s)
                            `((name . ,(component-label s))
                              (providers . ,(map (match-lambda
                                                   ((role . c) (cons role (and c (component-label c)))))
                                                 (desktop-providers d #:session s)))
-                             (profiles . ,(list->vector
-                                           (map (lambda (p) (profile-report p (desktop-for-session d s)))
-                                                (desktop-profiles d))))
+                             (modes . ,(list->vector
+                                           (map (lambda (p) (mode-report p (desktop-for-session d s)))
+                                                (desktop-modes d))))
                              (provides . ,(list->vector (map symbol->string
                                                              (component-provides s))))))
                          (desktop-compositors d))))
       (theme . ,(and=> (desktop-theme d) (compose symbol->string theme-name)))
       (applications . ,(list->vector (map component-label (desktop-applications d))))
-      (profiles . ,(list->vector (map (lambda (p) (profile-report p d)) (desktop-profiles d))))
+      (modes . ,(list->vector (map (lambda (p) (mode-report p d)) (desktop-modes d))))
       (models . ,(list->vector (map model-name (desktop-models d))))
       (mcp-servers . ,(list->vector (map mcp-server-name (desktop-mcp-servers d))))
       (skills . ,(list->vector (map skill-name (desktop-skills d))))
@@ -111,8 +112,7 @@
   (let ((core (resolve-interface name)))
     (filter-map (lambda (sym)
                   (let ((v (module-ref core sym)))
-                    (and (not (eq? sym 'component-intents))
-                         (is-a? v <generic>)
+                    (and (is-a? v <generic>)
                          (not (every (lambda (m) (is-a? m <accessor-method>))
                                      (generic-function-methods v)))
                          (cons sym v))))
@@ -121,24 +121,48 @@
 
 (define (component-generics) (module-generics '(dots component)))
 
-;; Keep pair dispatch separate from single-component clauses.
 (define (question-generics)
+  "Return (NAME . GENERIC) pairs from the Dots interfaces. Each generic
+holds its live methods, including any added by the site."
   (append (component-generics)
           (module-generics '(dots site machine))
           (module-generics '(dots site user))
-          (list (cons 'session-start session-start)
-                (cons 'open-editor open-editor))))
+          (module-generics '(dots desktop))))
 
 (define (default-method g)
-  (find (lambda (m)
-          (let ((s (method-specializers m)))
-            (cond ((eq? g session-start) (equal? s (list <session> <component> <top>)))
-                  ((eq? g open-editor) (equal? s (list <editor> <top>)))
-                  (else (and (pair? s) (memq (car s) (list <component> <machine> <user>)))))))
-        (generic-function-methods g)))
+  ;; A fallback accepts every specialization, in every argument position.
+  ;; Looking only at the first argument misses e.g. (<user> <laptop>).
+  (define methods (generic-function-methods g))
+  (find (lambda (candidate)
+          (let ((base (method-specializers candidate)))
+            (and (list? base)
+                 (every (lambda (method)
+                          (let ((specs (method-specializers method)))
+                            (and (list? specs) (= (length base) (length specs))
+                                 (every (lambda (parent class)
+                                          (memq parent (class-precedence-list class)))
+                                        base specs))))
+                        methods))))
+        methods))
 
-(define (method-doc m)
-  (or (and m (and=> (method-procedure m) procedure-documentation)) 'null))
+(define (method-documentation method)
+  "Return METHOD's docstring or #f. A method using next-method has no
+standalone procedure. GOOPS retains its body, including the docstring."
+  (match (slot-ref method 'body)
+    (((? string? doc) _ . _) doc)
+    (_ (and=> (method-procedure method) procedure-documentation))))
+
+(define (generic-documentation generic)
+  "Return the docstring of GENERIC's least specific method, if any."
+  (and=> (default-method generic) method-documentation))
+
+;; Guile's ,describe uses object-documentation on applicable structs.
+;; Make it work for the actual exported objects without wrapping dispatch.
+(for-each (match-lambda
+            ((_ . generic)
+             (let ((doc (generic-documentation generic)))
+               (when doc (set-object-property! generic 'documentation doc)))))
+          (question-generics))
 
 (define (specializer-names m)
   (let loop ((s (method-specializers m)) (acc '()))
@@ -190,14 +214,16 @@
                  (else `((unbuilt . ,(object->string obj)))))))))
 
 (define (method-chain generic . arguments)
-  "Return applicable methods in dispatch order, without calling GENERIC."
-  (map specializer-names (or (compute-applicable-methods generic arguments) '())))
+  "Return the applicable GOOPS methods in dispatch order without invoking them.
+Use method-specializers, method-formals and method-documentation to inspect each."
+  (or (compute-applicable-methods generic arguments) '()))
 
 (define (decision g . args)
   "Report the most specific applicable method and its result."
-  `((on . ,(car (apply method-chain g args)))
-    (methods . ,(list->vector (apply method-chain g args)))
-    (command . ,(or (apply g args) 'null))))
+  (let ((chain (map specializer-names (apply method-chain g args))))
+    `((on . ,(car chain))
+      (methods . ,(list->vector chain))
+      (command . ,(or (apply g args) 'null)))))
 
 (define (component-report machines host user name build?)
   (let* ((d (pick-desktop machines host user))
@@ -218,7 +244,12 @@
           (launch . ,(or (component-launch c) 'null))
           (answers . ,(list->vector (answers-for c)))
           ,@(if (is-a? c <editor>)
-                `((open-editor . ,(decision open-editor c (desktop-terminal d))))
+                `((open-editor . ,(list->vector
+                                    (map (lambda (s)
+                                           (let ((view (desktop-for-session d s)))
+                                             `((session . ,(component-label s))
+                                               ,@(decision open-editor c (desktop-external view 'terminal)))))
+                                         (desktop-compositors d)))))
                 '())
           (session-start . ,(list->vector
                              (map (lambda (s)
@@ -229,26 +260,31 @@
           (home-files . ,(files (component-home-files c d)))
           (etc-files . ,(files (component-etc-files c d))))))))
 
-(define (generic-report name)
-  (if name (one-generic name) (all-generics)))
+(define (generic-report question)
+  "Describe a GOOPS generic, a public question name, or all questions for #f.
+Pass the generic itself to include methods defined in the loaded site."
+  (cond ((not question) (all-generics))
+        ((is-a? question <generic>)
+         (one-generic (symbol->string (generic-function-name question)) question))
+        (else (one-generic question (or (assq-ref (question-generics) (string->symbol question))
+                                        (error "no question" question))))))
 
 (define (all-generics)
   (list->vector
    (map (match-lambda
           ((sym . g)
            `((question . ,(symbol->string sym))
-             (doc . ,(method-doc (default-method g))))))
+             (doc . ,(or (generic-documentation g) 'null)))))
         (question-generics))))
 
-(define (one-generic name)
-  (let ((g (or (assq-ref (question-generics) (string->symbol name))
-               (error "no question" name))))
-    `((question . ,name)
-      (methods . ,(list->vector
-                   (map (lambda (m)
-                          `((on . ,(specializer-names m))
-                            (doc . ,(method-doc m))))
-                        (generic-function-methods g)))))))
+(define (one-generic name g)
+  `((question . ,name)
+    (doc . ,(or (generic-documentation g) 'null))
+    (methods . ,(list->vector
+                 (map (lambda (m)
+                        `((on . ,(specializer-names m))
+                          (doc . ,(or (method-documentation m) 'null))))
+                      (generic-function-methods g))))))
 
 (define (chain-text x)
   (string-join (vector->list (lineage x)) " < "))
@@ -264,10 +300,6 @@
 (define (names components)
   (string-join (map (lambda (c) (string-append "`" (component-label c) "`")) components)
                ", "))
-
-(define (default-doc g)
-  (let ((doc (method-doc (default-method g))))
-    (and (string? doc) doc)))
 
 (define (one-line text)
   (string-join (string-tokenize text (char-set-complement (char-set #\newline))) " "))
@@ -314,14 +346,14 @@
                         (format #t "| ~a | ~a | ~a |~%" (car provider)
                                 (if c (component-label c) "none")
                                 (names (delq c entries))))))
-                  (desktop-providers view) (desktop-roles view))
+                  (desktop-providers view) (map cdr (installed-roles view)))
                  (for-each
                   (lambda (p)
-                    (let ((plan (profile-resolution p view)))
-                      (format #t "~%Profile `~a` — ~a.~%" (car plan)
+                    (let ((plan (mode-resolution p view)))
+                      (format #t "~%Mode `~a` — ~a.~%" (car plan)
                               (if (list? plan) (string-join (map car (cdr plan)) ", ")
                                   (format #f "unsupported trait ~a" (cdr plan))))))
-                  (desktop-profiles d))))
+                  (desktop-modes d))))
              (if (null? (desktop-compositors d)) '(#f) (desktop-compositors d)))
             (when (desktop-theme d)
               (format #t "~%Theme `~a`~%" (theme-name (desktop-theme d))))
@@ -335,10 +367,10 @@
              (desktop-agents d))))
          desktops)
         (format #t "~%## Questions~%~%")
-        (format #t "Component questions live in `(dots component)`. `session-start` and `open-editor` in `(dots desktop)` dispatch on both participants.~%~%")
+        (format #t "In `guix repl`, import `(dots)` and `(oop goops)`. Use `,describe user-desktop` for its contract and `(method-chain user-desktop user machine)` for dispatch order.~%~%")
         (for-each (match-lambda
                     ((sym . g)
-                     (let ((doc (default-doc g))
+                     (let ((doc (generic-documentation g))
                            (by (answerers g)))
                        (format #t "- `~a`: ~a~%" sym
                                (string-join

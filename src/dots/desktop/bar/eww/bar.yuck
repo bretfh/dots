@@ -1,0 +1,70 @@
+;; One wrapper for every clickable icon: an eventbox so it can report its
+;; hint to the echo strip on hover, and a content-sized centered button.
+(defwidget ib [class onclick hint glyph]
+  (eventbox :class "ibx" :halign "center"
+            :onhover "eww update hint='${hint}'"
+            :onhoverlost "eww update hint=''"
+    (button :class class :halign "center" :onclick onclick
+      (label :class "bar-glyph" :halign "center" :hexpand true :text glyph))))
+
+(defwidget bar []
+  (centerbox :class "bar" :orientation "v" :hexpand true
+    (top)
+    (middle)
+    (bottom)))
+
+(defwidget top []
+  (box :orientation "v" :valign "start" :hexpand true :space-evenly false :spacing 12
+    (box :visible {desk.niri ?: false} :class "bgroup grp-overview" :orientation "v" :space-evenly false
+      (ib :class "viewer" :onclick "bb ~/.config/eww/broker.bb overview"
+          :hint "Overview" :glyph "󰋁"))
+    (box :class "bgroup grp-nav" :orientation "v" :space-evenly false :spacing 6
+      (ib :class "picker" :onclick "bash ~/.config/eww/menu-toggle windows"
+          :hint "Search windows" :glyph "")
+      (workspaces-w))))
+
+(defwidget workspaces-w []
+  (box :class "workspaces" :orientation "v" :halign "center" :space-evenly false :spacing 4
+    (for ws in {desk.workspaces}
+      (ib :class "ws ${ws.is_focused ? 'current' : ''}"
+          :onclick "bb ~/.config/eww/broker.bb workspace ${ws.id}"
+          :hint "Workspace"
+          :glyph "${ws.idx}"))))
+
+(defwidget middle []
+  (box :class "bgroup grp-apps" :orientation "v" :valign "center" :hexpand true :space-evenly false :spacing 8
+    (ib :class "launch"    :onclick "cd ~ && ${cmd-picker}"            :hint "Applications" :glyph "󰀻")
+    (ib :class "app term"  :onclick "cd ~ && ${cmd-terminal}"         :hint "Terminal"     :glyph "")
+    (ib :class "app web"   :onclick "gtk-launch \"$(xdg-mime query default text/html)\""     :hint "Browser"      :glyph "")
+    (ib :class "app files" :onclick "xdg-open ~"          :hint "Files"        :glyph "")
+    (ib :class "app edit"  :onclick "cd ~ && ${cmd-editor}"   :hint "Editor"       :glyph "")))
+
+(defwidget bottom []
+  (box :orientation "v" :valign "end" :hexpand true :space-evenly false :spacing 12
+    (box :class "bgroup grp-tray" :orientation "v" :space-evenly false :spacing 10
+      (ib :class "icon" :onclick "bash ~/.config/eww/menu-toggle audioctl" :hint "Volume"
+          :glyph {sys.muted ? "" : ""})
+      (ib :class "media" :onclick "bash ~/.config/eww/menu-toggle mediactl" :hint "Media" :glyph "")
+      (ib :class "net" :onclick "bash ~/.config/eww/menu-toggle netctl" :hint "Network" :glyph ""))
+    (clock)
+    (corner)))
+
+(defwidget clock []
+  (eventbox :class "ibx" :halign "center"
+            :onhover "eww update hint='Calendar'" :onhoverlost "eww update hint=''"
+    (button :class "clock" :halign "center" :onclick "bash ~/.config/eww/menu-toggle calendar"
+      (box :orientation "v" :space-evenly false
+        (label :class "hour" :text hour)
+        (label :class "min"  :text minute)))))
+
+;; the ctrl tile: a colourful square in the corner gap between the sidebar and
+;; the echo, opening the system panel.
+(defwidget corner []
+  (eventbox :class "ibx" :halign "center"
+            :onhover "eww update hint='System'" :onhoverlost "eww update hint=''"
+    (button :class "corner-sq" :halign "center" :onclick "bash ~/.config/eww/menu-toggle ctlpanel"
+      (label :class "bar-glyph" :text ""))))
+
+(defwidget cal []
+  (box :class "cal-box"
+    (calendar :class "cal" :day cal-day :month cal-month :year cal-year)))

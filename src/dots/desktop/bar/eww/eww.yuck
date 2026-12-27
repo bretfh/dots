@@ -1,0 +1,86 @@
+(defwindow bar
+  :monitor 0
+  :geometry (geometry :x "0" :y "0" :width "32px" :height "100%" :anchor "left center")
+  :stacking "fg"
+  :exclusive true
+  :focusable "none"
+  (bar))
+
+(defwindow calendar
+  :monitor 0
+  :geometry (geometry :x "6px" :y "12px" :anchor "bottom left" :width "260px" :height "240px")
+  :stacking "fg"
+  (cal))
+
+(defwindow netctl
+  :monitor 0
+  :stacking "overlay"
+  :focusable "ondemand"
+  :geometry (geometry :anchor "bottom left" :x "6px" :y "12px" :width "420px" :height "470px")
+  (net-menu))
+
+(defwindow audioctl
+  :monitor 0
+  :stacking "overlay"
+  :focusable "ondemand"
+  :geometry (geometry :anchor "bottom left" :x "6px" :y "12px" :width "380px" :height "320px")
+  (audio-menu))
+
+(defwindow mediactl
+  :monitor 0
+  :stacking "overlay"
+  :geometry (geometry :anchor "bottom left" :x "6px" :y "12px" :width "380px" :height "250px")
+  (media-player))
+
+(defwindow ctlpanel
+  :monitor 0
+  :stacking "overlay"
+  :geometry (geometry :anchor "bottom left" :x "6px" :y "12px" :width "400px" :height "460px")
+  (ctl-panel))
+
+(defwindow echo
+  :monitor 0
+  :geometry (geometry :x "0" :y "0" :width "100%" :height "26px" :anchor "bottom center")
+  :stacking "fg"
+  :exclusive true
+  (echo-bar))
+
+;; Eww starts listeners only while widgets consume their values. They use
+;; this login's display sockets, and quit when the widgets close.
+(deflisten desk :initial '{"workspaces":[],"windows":[],"title":""}' "exec bb ~/.config/eww/broker.bb desktop")
+(deflisten sys :initial '{"vol":0,"muted":false,"net":"","temp":0}' "exec bb ~/.config/eww/broker.bb system")
+(deflisten netlist :initial '[]' "exec bb ~/.config/eww/broker.bb wifi")
+(deflisten sinks :initial '[]' "exec bb ~/.config/eww/broker.bb sinks")
+(deflisten media :initial '{"status":"Stopped","title":"","artist":"","pos":0,"length":0}' "exec bb ~/.config/eww/broker.bb media")
+(deflisten bri :initial "50" "exec bb ~/.config/eww/broker.bb brightness")
+(defpoll host      :interval "1h"  "cat /proc/sys/kernel/hostname")
+(defpoll hour      :interval "10s" "date +%H")
+(defpoll minute    :interval "10s" "date +%M")
+(defpoll cal-day   :interval "1h"  "date +%d")
+(defpoll cal-month :interval "1h"  "date +%m")
+(defpoll cal-year  :interval "1h"  "date +%Y")
+(defvar hint "")
+
+(defvar netsel "")
+(defvar pwcmd "")
+(defvar pwlabel "")
+(defpoll user   :interval "1h"  "id -un")
+(defpoll uptime :interval "60s" "awk '{h=int($1/3600);m=int(($1%3600)/60);printf \"up %dh %dm\",h,m}' /proc/uptime")
+
+(defwindow windows
+  :monitor 0
+  :stacking "overlay"
+  :geometry (geometry :x "6px" :y "12px" :anchor "top left" :width "380px" :height "420px")
+  (scroll :vscroll true
+    (box :class "netmenu" :orientation "v" :space-evenly false
+      (for w in {desk.windows}
+        (button :class "nm-row" :onclick "eww close windows; bb ~/.config/eww/broker.bb window ${w.id}"
+          (label :text {w.title ?: "(untitled)"} :limit-width 42))))))
+
+;; widget modules
+(include "./bar.yuck")
+(include "./network.yuck")
+(include "./audio.yuck")
+(include "./media.yuck")
+(include "./control.yuck")
+(include "./echo.yuck")

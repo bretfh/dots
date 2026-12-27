@@ -12,10 +12,10 @@ for a desktop with a single user.
 
 (define-desktop desk
   (inherit default-desktop)
-  (terminal alacritty wezterm))
+  (terminal alacritty))
 
 (define ada (user #:name "ada" #:desktop desk))
-(site #:machines (list (machine #:host "laptop" #:users (list ada))))
+(site (machine #:host "laptop" #:users (list ada)))
 #+end_src
 
 ** Follow one choice
@@ -46,18 +46,19 @@ choices. Nothing in this example needs a running desktop.
 | Select my programs | =terminal=, =editor=, =picker= and the other role clauses | [[file:../src/dots/desktop.scm][(dots desktop)]] |
 | Add packages or Home services | =user= with =#:packages= or =#:services= | [[file:../src/dots/site/user.scm][(dots site user)]] |
 | Produce a Home with searchable help | =(select-home (load-site))= | [[file:../src/dots/build/home.scm][(dots build home)]] |
-| Inspect a choice | =desktop-terminal=, =desktop-terminals=, =(desktop-source desk 'terminals)= | [[file:../src/dots/desktop.scm][(dots desktop)]] |
+| Inspect a choice | =desktop-terminal=, =desktop-provider=, =(desktop-source desk 'terminals)= | [[file:../src/dots/desktop.scm][(dots desktop)]] |
 | Teach dots a new program | =define-component=, =<component>=, =<terminal>=, =component-launch= | [[file:../src/dots/component.scm][(dots component)]] |
-| Specialize how two programs interact | =open-editor=, =session-start= | [[file:../src/dots/desktop.scm][(dots desktop)]] |
-| Discover the questions and their methods | =question-generics=, =generic-report= | [[file:../src/dots/tools/methods.scm][(dots tools methods)]] |
+| Specialize how two programs interact | =session-component=, =open-editor=, =session-start= | [[file:../src/dots/desktop.scm][(dots desktop)]] |
+| Discover the questions and their methods | =question-generics=, =generic-documentation=, =method-chain= | [[file:../src/dots/tools/methods.scm][(dots tools methods)]] |
 
 The role clauses are syntax inside =desktop= and =define-desktop=.
 The complete set is =session= (also spelled =compositor=), =bar=, =picker=, =terminal=, =editor=,
 =notifier=, =lock=, =idler=, =wallpaper=, =toolkit= and =agent=.
 =desktop-role-specs= gives the singular, plural, class and description
-of each. The =idler= role expects =<idle>=. A new desktop needs a =theme=.
-A fresh =desktop= starts with empty roles. Inherit =default-desktop= for
-a complete set of programs. Use =user= with =#:dots= to supply files.
+of each. The =idler= role expects =<idle>=. A fresh =desktop= starts with
+the =ef-dream= theme and empty roles. Inherit =default-desktop= for a
+complete set of programs. For just one session with those defaults, write
+=(user #:name "ada" #:desktop niri)=. Use =#:dots= to supply files.
 
 ** When you outgrow the starter
 
@@ -110,8 +111,7 @@ the author's hardware, accounts or desktop session.
 
 [[file:../src/dots/desktop/picker/fuzzel.scm][Fuzzel]] asks the desktop how to run a command in a terminal. Each terminal
 knows its own invocation. Change the terminal once and the picker follows.
-This example stops before rendering files. WezTerm also needs a Lua file
-under the person's assets when you build a home.
+You can supply =wezterm.lua= through the user's =#:dots= directory.
 
 ** Add a program without editing dots
 
@@ -121,7 +121,7 @@ named =nano= and supplies the interaction with the terminal.
 
 #+name: local-editor
 #+begin_src scheme
-(use-modules (oop goops) (dots component) (dots tools methods))
+(use-modules (oop goops))
 
 (define-component nano <editor>)
 
@@ -129,18 +129,18 @@ named =nano= and supplies the interaction with the terminal.
   (and terminal
        (string-append (terminal-exec terminal) " " (component-launch editor))))
 
-(define-desktop writing (inherit desk) (editor nano))
+(define-desktop writing (inherit desk) (session niri) (editor nano))
 (desktop-editor-launch writing)           ; => "alacritty -e nano"
 (component-command (desktop-editor writing)) ; => "nano"
 (map car (question-generics))
 #+end_src
 
 =define-component= defines the class =<nano>= and the instance =nano=.
-To keep this change in a standalone site, import =(oop goops)= and
-=(dots component)= in the module. Put the component and method before the
-desktop, then add =(editor nano)= to =desk=. The graphical shortcut
-now opens a terminal. Shell programs get
-=EDITOR= set to =nano= through the inherited editor method.
+The =session= clause matters here. With Niri, =open-editor= asks Alacritty
+to run Nano for =Mod+E=. Without a session the editor command is simply
+=nano=. Shell programs get =EDITOR= set to =nano= in either case.
+For a standalone site, import =(dots)= and =(oop goops)= and put the
+component and method before the desktop declaration.
 
 To change just one answer, add a clause such as =(launch (c) "nano -w")=
 inside =define-component=. That specializes =component-launch=. Unknown
@@ -148,10 +148,10 @@ questions, duplicate answers and incorrect argument counts fail during
 macro expansion. Import existing generics when writing methods. Defining
 another generic with the same name would split dispatch.
 
-=(map car (question-generics))= lists the component questions plus
-=open-editor= and =session-start=. To see how methods specialize one of
-them, evaluate =(generic-report "open-editor")=. The arguments to a
-component clause match the generic, including the component itself.
+=(question-generics)= returns name and generic pairs for components,
+desktops, users and machines. Try =(generic-documentation open-editor)=
+for the general contract and =(method-chain open-editor nano alacritty)=
+for the methods that apply to these objects.
 
 * How the pieces fit
 
@@ -159,36 +159,78 @@ component clause match the generic, including the component itself.
 |-------+-----------------|
 | [[file:../src/dots/site/machine.scm][Machine]] | Kernel, storage, networking, accounts and system services |
 | [[file:../src/dots/site/user.scm][Person on a machine]] | Groups, packages, shells, home services and desktop |
-| [[file:../src/dots/desktop.scm][Desktop]] | Which programs fill each role and which is primary |
+| [[file:../src/dots/desktop.scm][Desktop]] | Which program fills each role in each session |
 | [[file:../src/dots/component.scm][Component]] | How a program launches, configures itself and participates in a session |
 | [[file:../src/dots/desktop/theme/switch.scm][Theme]] | Which visual settings to build and how to switch them live |
-| [[file:../src/dots/desktop/profile/base.scm][Mode]] | What changes for a task, such as gaming |
+| [[file:../src/dots/desktop/mode/base.scm][Mode]] | What changes for a task, such as gaming |
 | [[file:../src/dots/component/agent/base.scm][Agent]] | How a client uses shared tools, skills, instructions and models |
 | [[file:../src/dots/tools/methods.scm][Introspection]] | Which classes answer a question and what files they generate |
 
-The first program in each role is primary. Add alternatives only if you
-want them installed. They keep their packages, installation services
-and files. Only primaries contribute daemons, startup commands and shell
-variables. Put Vim ahead of Emacs and you keep Emacs without starting
-its daemon. There is no automatic failover between programs.
-
-** Read a choice
-
-This selects Emacs and keeps Vim installed.
+** Share a choice across sessions
 
 #+begin_src scheme
-(editor emacs vim)
+(define-desktop work
+  (inherit default-desktop)
+  (session niri sway)
+  (editor emacs)
+  (applications (list vim)))
 #+end_src
 
-Swap the two names to use Vim. Write =(editor vim)= for Vim alone.
-A desktop can start with =(inherit desk)=. Each line replaces a whole
-choice, so =(editor)= clears an inherited editor. For a computed list,
-use =(editors my-list)=. A repeated role, a repeated program in a role
-or a terminal in the editor slot is an error.
+Both sessions use Emacs for =Mod+E=. Vim is available from the shell.
+Choose one component per role. Only =session= and =agent= accept several.
+The first session is the default login and the first agent handles shortcuts.
+Each clause replaces the inherited choice. For example, =(editor)= clears it.
+
+To make Vim the editor in Sway alone, change the session clause and
+drop the extra installation. Dots installs the components needed by
+either session.
+
+#+begin_src scheme
+(define-desktop writing
+  (inherit default-desktop)
+  (session niri (with-components sway #:editor vim))
+  (editor emacs))
+
+(component-name (desktop-provider writing 'editor #:session sway)) ; => vim
+(component-name (desktop-provider writing 'editor #:session niri)) ; => emacs
+#+end_src
+
+=with-components= copies the session and records its exceptions. The
+generic =(session-component session role shared)= returns the session
+itself for a built-in role, then checks for a local choice and otherwise
+uses the shared component. A local =#f= clears a role. Dots rejects
+overrides of built-in roles. An unused shared default stays out of the
+installation unless requested separately.
 
 [[file:../src/dots/desktop.scm][define-desktop]] records where each choice was made. Inherited settings keep
 their original file and line. The internal [[file:../src/dots/component.scm][define-questions]] macro defines each question
 with its arguments, documentation and default answer in one place.
+
+** Use an editor as a Home application
+
+A login can run an Emacs daemon without a desktop. Shepherd owns the
+daemon and =dots-home run open-editor= uses a terminal client.
+
+#+begin_src scheme
+(use-modules (dots) (oop goops))
+(define guest
+  (user #:name "guest" #:applications (list (make <emacs> #:daemon? #t))))
+#+end_src
+
+If a desktop already selects the default Emacs, the same application
+declaration configures that editor. If the desktop selects Vim, the
+daemon still runs and =Mod+E= opens Vim. Reuse the same instance when
+referring to a configured program more than once.
+
+You can open the first file while Shepherd is starting Emacs. The client
+waits for the daemon to answer before sending the file. Check
+=herd status emacs-daemon= and =~/.local/state/emacs-daemon.log= if
+the daemon never becomes ready.
+
+Two graphical logins can open frames on the same daemon, each on its own
+display. Save your buffers before ending either session. With PGTK Emacs
+30.2 we observed that losing a connected display can terminate the
+daemon, even after closing the frames on that display.
 
 ** Teach two programs how to work together
 
@@ -207,9 +249,37 @@ The shell still gets =EDITOR= set to =vim=.
 
 Likewise, =session-start= dispatches on a session and a component.
 Harbor places Mako below its panel and handles idle behavior itself.
-Niri renders its own startup list even if Harbor is primary. Sway also renders the selected startup commands and terminal, picker, editor
-and lock shortcuts. Use =(make <sway> #:include "sway/layout")= to add
-native rules or =#:config= to own the entire file and those actions.
+Niri and Sway each render their own startup commands and shortcuts for
+the terminal, picker, command menu, editor and lock. Use
+=(make <sway> #:include "sway/layout")= to add native rules or
+=#:config= to own the entire file and those actions.
+
+** Bind a command to a key
+
+Add an application and reference its command by name. This example
+opens the Emacs tutorial from either session.
+
+#+begin_src scheme
+(define-component tutorial <application>
+  (packages (c) '("emacs-pgtk"))
+  (commands (c d)
+    (list (command #:name 'learn-emacs #:scope 'home
+                   #:description "Open the Emacs tutorial."
+                   #:command "emacs -f help-with-tutorial"))))
+
+(define-desktop study
+  (inherit default-desktop)
+  (session niri sway)
+  (applications (list tutorial))
+  (bindings (list (key-binding "Mod+T" 'learn-emacs))))
+#+end_src
+
+Select =#:desktop study= on the user. Managed Niri and Sway bindings run
+=dots-home run learn-emacs=. Inspect them with =dots explain Mod+T= for
+Niri or =dots explain Mod4+T= for Sway. Use =Mod+P= to find the command
+by name. A binding can pass one value, as in
+=(key-binding "Mod+N" 'open-editor "notes.org")=. Dots checks the
+command and argument for each managed session.
 
 ** Combine live modes
 
@@ -237,8 +307,8 @@ A mouse mapping can stand alone. Give =user= a =#:remaps= list of =remap=
 records, then call =dots-home run start-remap -- mouse-numpad= or
 =dots-home run stop-remap -- mouse-numpad= for a mapping with that name.
 To have a mode request the service, give that mode a
-=(remaps (list mouse-numpad))= field. The legacy =dots-profile gaming=
-selects gaming alone. =dots-profile default= clears the selection.
+=(remaps (list mouse-numpad))= field. This also exposes the mapping independently.
+Disabling the mode leaves a direct request active until you release it.
 
 [[file:../src/dots/desktop/notifier/mako.scm][Mako]] answers =quiet= by silencing notifications. [[file:../src/dots/desktop/idler/swayidle.scm][Swayidle]] answers =awake=
 by skipping the timeout on this display. Manual and before-sleep locking remain available. The mouse remap contributes a user service
@@ -257,9 +327,9 @@ effects on demand. No polling
 daemon is required. Switching to =default= releases changes made by dots.
 If you already had notifications silenced, they stay silenced.
 
-A [[file:../src/dots/desktop/profile/base.scm][mode-effect]] provides a read-only check plus enter and leave commands.
+A [[file:../src/dots/desktop/mode/base.scm][mode-effect]] provides a read-only check plus enter and leave commands.
 The check exits 0 for active, 1 for absent and 2 or higher for unknown.
-The [[file:../src/dots/desktop/profile/runtime.scm][switcher]] verifies changes before publishing the new selection and
+The [[file:../src/dots/desktop/mode/runtime.scm][switcher]] verifies changes before publishing the new selection and
 attempts to undo partial changes on failure. Login resets to =default= and
 leaves session startup to the compositor. Leave a mode before removing
 its effect definitions from your home.
@@ -290,7 +360,7 @@ dots describe '<workstation>'
 dots describe open-editor
 #+end_src
 
-=explain editor= names the selected program, alternatives and declaration.
+=explain editor= shows the editor for each session and its declaration.
 It shows what opens a window, what runs in the terminal and where the
 editor appears. Try =Mod+E= in Niri or the Editor button on a configured Harbor bar.
 
@@ -298,8 +368,8 @@ The CLI reads the site's current declarations. The generated =dots-home=
 command reads the snapshot in a built Home. To inspect a candidate, run
 =dots --generation STORE-PATH explain terminal= with the path
 printed by the build. The heading
-identifies the source. Boot and timezone come from the selected Guix OS. An inherited
-network policy can be unverified. Use Shepherd to check live services.
+identifies the source. Use =dots explain networking= for the declared rules
+and Shepherd to check live services.
 
 =why= traces direct package requests from components, imported programs,
 Home services, user and machine package groups, and login sessions.
@@ -355,8 +425,8 @@ server reads the checkout, including uncommitted edits. Its =explain=
 tool takes a name and optional machine and user. Use =machines=,
 =desktop=, =component= and =question= to trace a choice. For an editor,
 =component= includes the selected =open-editor= method and command.
-The =session-start= entries show what each compositor would request if
-the program were primary and the session used generated startup.
+The =session-start= entries show how each session would start the
+component. Check =desktop= for the providers selected in each session.
 
 Edit the source, then use =build= and pass the resulting home generation to =diff=. Review
 system changes separately. Only the user reconfigures.
@@ -392,7 +462,7 @@ python3 tests/vm.py
 emacs -Q --batch -l src/dots/packages/www/freefall.el -l tests/freefall.el -f ert-run-tests-batch-and-exit
 #+end_src
 
-The Scheme tests use public files. The profile tests run with fake
+The Scheme tests use public files. The mode tests run with fake
 commands and a temporary Home. Omit =--build= for the shorter suite.
 The MCP check compares the stdio server with the CLI on the agent example.
 
@@ -448,7 +518,7 @@ a Guile REPL with the same load path and evaluate these forms individually.
 Loading a site evaluates its Guile code.
 
 #+begin_src scheme
-(use-modules (dots))
+(use-modules (dots) (oop goops))
 (define s (load-site "examples/site.scm"))
 (define m (select-machine s #:host "laptop"))
 (define u (select-user s #:host "laptop" #:user "ada"))
@@ -456,13 +526,17 @@ Loading a site evaluates its Guile code.
 (define editor (desktop-provider d 'editor))
 (component-name editor)                     ; emacs
 (desktop-source d 'editors)                 ; label, file and line
-(method-chain user-desktop u m)
-(method-chain open-editor editor (desktop-provider d 'terminal))
+(generic-documentation user-desktop)
+(map method-documentation (method-chain user-desktop u m))
+(define methods (method-chain open-editor editor (desktop-provider d 'terminal)))
+(map (lambda (method) (map class-name (method-specializers method))) methods)
 #+end_src
 
-The editor dispatches first on =<emacs>= and then on =<editor>= if
-its method calls =next-method=. Inspect a method in Geiser with =M-.=
-on its generic, or use =dots explain user-desktop= to look up its contract.
+=method-chain= returns the actual GOOPS methods in dispatch order without
+calling them. Here the =<emacs>= method comes first. A call to
+=next-method= would reach the =<editor>= method. Inspect a method in
+Geiser with =M-.= on its generic, or use =dots explain user-desktop=
+to look up its contract.
 =select-home= and =select-system= return ordinary Guix values.
 
 To inspect what a build captured even after editing the site, use the

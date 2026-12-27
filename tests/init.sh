@@ -25,15 +25,15 @@ cat >"$DOTS_SITE/tools.scm" <<'SCM'
 (define-module (tools) #:use-module (dots) #:export (greeting))
 (define-component greeting <application>
   (packages (c) '("hello"))
-  (intents (c d)
-    (list (intent #:name 'greet #:description "Say hello." #:command "hello"))))
+  (commands (c d)
+    (list (command #:name 'greet #:description "Say hello." #:command "hello"))))
 SCM
 cat >"$DOTS_SITE/site.scm" <<'SCM'
 (use-modules (dots) (tools))
 (define owner (user #:name "ada" #:applications (list greeting)))
-(site #:machines (list (machine #:host "laptop" #:users (list owner))))
+(site (machine #:host "laptop" #:users (list owner)))
 SCM
-"$cli" intents | grep -F 'home  greet  greeting  hello'
+"$cli" commands | grep -F 'home  greet  greeting  hello'
 if "$cli" run greet; then exit 1; fi
 
 # Invalid VM flags must fail before a build or a VM launch.
@@ -64,6 +64,13 @@ for server in guix-publish jellyfin; do
   grep -F "check-$server" catalog
   grep -F '127.0.0.1:' report
 done
+export DOTS_SITE="$tmp/vm-host"
+mkdir "$DOTS_SITE"
+"$cli" init --host lab --server vm-host
+"$cli" explain vm-host --host lab > report
+grep -F vm-host report
+grep -F '(vm-host)' catalog
+
 export DOTS_SITE="$tmp/invalid-server"
 mkdir "$DOTS_SITE"
 for flags in '--server unknown' '--server jellyfin --user ada' '--server jellyfin --from .'; do

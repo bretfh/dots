@@ -5,6 +5,8 @@
   #:use-module (guix records)
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 format)
+  #:use-module (ice-9 regex)
+  #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots command)
   #:use-module (dots component agent base)
   #:use-module (dots component agent models)
@@ -12,20 +14,22 @@
   #:use-module (dots home)
   #:re-export (home-components)
   #:use-module (dots site input)
+  #:use-module (dots desktop theme ef-dream)
   #:export (desktop desktop? desktop-with-theme compose-home extend-home session-environment define-desktop desktop-role-specs desktop-source
-            desktop-named-roles desktop-roles desktop-all desktop-primaries desktop-active
-            desktop-session desktop-provider desktop-providers desktop-external desktop-session-roles
+            desktop-named-roles installed-roles desktop-roles desktop-all desktop-primaries desktop-active
+            desktop-session desktop-provider desktop-providers desktop-external with-components session-component
+            desktop-command-providers picker-command desktop-picker-launch
             desktop-model-components desktop-alternatives desktop-for-session desktop-editor-launch
             session-start open-editor terminal-exec desktop-terminal-exec
-            desktop-mcp-servers desktop-skills desktop-instructions desktop-applications
+            desktop-mcp-servers desktop-skills desktop-instructions desktop-applications desktop-package-groups
             agent-servers agent-skills agent-models agent-instructions
             declared-skills declared-servers
             desktop-home-files desktop-etc-files desktop-asset desktop-assets
-            editor-intent desktop-intents desktop-commands role-command-name desktop-actions desktop-autostarts desktop-pam desktop-config-files desktop-environment
+            desktop-agents bar-actions key-binding desktop-bindings editor-command desktop-commands desktop-actions desktop-autostarts desktop-pam session-utilities desktop-config-files desktop-environment
             desktop-gtk-css desktop-gtk-imports desktop-gtk-settings desktop-keyboard
             desktop-layers desktop-login-script desktop-packages desktop-reload-command
             desktop-services desktop-sessions desktop-theme desktop-themes desktop-models
-            desktop-profiles desktop-profile-autostarts desktop-agent-command
+            desktop-modes desktop-mode-autostarts desktop-agent-command
             desktop-ask-command desktop-xdg-name))
 
 ;;; A Home may supply applications, models and agents without a session.
@@ -34,7 +38,9 @@
 (define-syntax define-roles
   (lambda (stx)
     (define (accessor id)
-      (datum->syntax id (symbol-append 'desktop- (syntax->datum id))))
+      (datum->syntax id (if (eq? 'agents (syntax->datum id))
+                            'declared-agents
+                            (symbol-append 'desktop- (syntax->datum id)))))
     (syntax-case stx ()
       ((_ type constructor maker predicate fields specs named
           ((key plural role doc) ...) extra ...)
@@ -74,13 +80,15 @@
   (instructions %desktop-instructions (default #f))
   (themes      %desktop-themes      (default '()))
   (models      %desktop-models      (default '()))
-  (profiles    %desktop-profiles    (default '()))
-  (theme       %desktop-theme (default #f))
+  (modes       %desktop-modes      (default '()))
+  (theme       %desktop-theme (default ef-dream))
   (keyboard    desktop-keyboard    (default %default-keyboard))
   (assets      %desktop-assets      (default #f))
   (sources %desktop-sources (default '()))
+  (package-groups desktop-package-groups (default '()))
   (applications %desktop-applications (default '()))
-  (session-roles %desktop-session-roles (default '()))
+  (bindings desktop-bindings (default '()))
+  (selected-session selected-session (default #f))
   (server-inputs %declared-servers (default '()))
   (skill-inputs %declared-skills (default '()))
   (model-components %desktop-model-components (default '())))
@@ -101,9 +109,9 @@
 (shared-accessor declared-servers %declared-servers home-server-inputs)
 (shared-accessor declared-skills %declared-skills home-skill-inputs)
 (shared-accessor desktop-model-components %desktop-model-components home-model-components)
-(shared-accessor desktop-session-roles %desktop-session-roles (const '()))
-(shared-accessor desktop-profiles %desktop-profiles (const '()))
-(shared-accessor desktop-theme %desktop-theme (const #f))
+
+(shared-accessor desktop-modes %desktop-modes (const '()))
+(shared-accessor desktop-theme %desktop-theme (const ef-dream))
 (shared-accessor desktop-themes %desktop-themes (const '()))
 
 (define* (extend-home d #:key (applications (desktop-applications d))
@@ -132,8 +140,9 @@
     (check-roles
      (%composition
       (inherit base)
+      (instructions (or (desktop-instructions extra) (desktop-instructions base)))
       (applications (append (desktop-applications base) (desktop-applications extra)))
-      (agents (append (desktop-agents base) (desktop-agents extra)))
+      (agents (append (declared-agents base) (declared-agents extra)))
       (models (append (desktop-models base) (desktop-models extra)))
       (server-inputs (append (declared-servers base) (declared-servers extra)))
       (skill-inputs (append (declared-skills base) (declared-skills extra)))
@@ -155,6 +164,7 @@
 
 (define-generic agent-models)
 (define-method (agent-models (a <agent>) d)
+  "Select the models available to agent A in this Home."
   (selection a 'model (agent-model-names a) (desktop-models d) model-name))
 
 (define (agent-instructions a d)
@@ -165,15 +175,33 @@
   "The most recent declaration of FIELD, retained through inheritance."
   (assq-ref (desktop-sources d) field))
 
-(define (inherit-roles d fields)
-  ;; Removing a session also removes its inherited local choices. Explicit
-  ;; overrides are always validated, including unknown sessions.
-  (if (and (assq 'compositors fields) (not (assq 'session-roles fields)))
-      (let ((names (map component-name (desktop-compositors d))))
-        (%composition (inherit d)
-                  (session-roles (filter (lambda (entry) (memq (car entry) names))
-                                         (desktop-session-roles d)))))
-      d))
+(define (with-components session . choices)
+  "Return a copy of SESSION with explicit local components. All other
+components, bindings and theme settings come from the shared desktop."
+  (unless (is-a? session <session>) (error "expected a session" session))
+  (check-keywords choices)
+  (let ((result (shallow-clone session)))
+    (let loop ((args choices) (settings (session-components session)))
+      (if (null? args)
+          (begin (slot-set! result 'components settings) result)
+          (let* ((role (keyword->symbol (car args)))
+                 (spec (assq role desktop-role-specs))
+                 (choice (cadr args)))
+            (unless (and spec (not (eq? role 'compositor))
+                         (not (memq role (component-provides session))))
+              (error "unknown or built-in session component" (component-name session) role))
+            (when (and choice (not (is-a? choice (third spec))))
+              (error "wrong session component" role (class-name (third spec)) choice))
+            (loop (cddr args) (acons role choice (assq-remove! (list-copy settings) role))))))))
+
+(define-generic session-component)
+(define-method (session-component (session <session>) role shared)
+  "Select ROLE for SESSION. Specialize on the session and shared component
+classes to adapt a choice without teaching the site about either implementation."
+  (let ((local (assq role (session-components session))))
+    (cond ((memq role (component-provides session)) session)
+          (local (cdr local))
+          (else shared))))
 
 (define (check-roles d)
   (unless (every (lambda (c) (is-a? c <application>)) (desktop-applications d))
@@ -185,6 +213,8 @@
    (lambda (spec entry)
      (let ((role (car spec)) (class (third spec)) (items (cdr entry)))
        (unless (list? items) (error "expected a list of programs for role" role))
+       (when (and (not (memq role '(compositor agent))) (pair? items) (pair? (cdr items)))
+         (error "choose one component for this role, install others as applications" role))
        (for-each (lambda (c)
                    (unless (is-a? c class)
                      (error "wrong program for role" role (class-name class) c)))
@@ -202,30 +232,6 @@
                     (= (length roles) (length (delete-duplicates roles))))
          (error "invalid built-in desktop roles" (component-name session) roles))))
    (desktop-compositors d))
-  (let ((sessions (map component-name (desktop-compositors d))))
-    (define (unique entries)
-      (unless (and (list? entries) (every pair? entries)
-                   (= (length entries) (length (delete-duplicates (map car entries)))))
-        (error "invalid or repeated session role" entries)))
-    (unique (desktop-session-roles d))
-    (for-each
-     (lambda (entry)
-       (unless (memq (car entry) sessions) (error "undeclared session" (car entry)))
-       (unique (cdr entry))
-       (for-each
-        (lambda (binding)
-          (let ((role (car binding)) (target (cdr binding)))
-            (unless (and (assq role desktop-role-specs) (not (eq? role 'compositor))
-                         (not (memq role (component-provides
-                                          (find (lambda (s) (eq? (car entry) (component-name s)))
-                                                (desktop-compositors d)))))
-                         (or (not target)
-                             (memq target (map component-name
-                                               (assq-ref (role-entries d)
-                                                         (assq-ref %role-fields role))))))
-              (error "invalid session role selection" (car entry) binding))))
-        (cdr entry)))
-     (desktop-session-roles d)))
   ;; Keep the effective values in the public record slots. Guile can inline
   ;; accessors in compiled clients. Inheritance always starts from the site's
   ;; inputs so replacing applications cannot retain or duplicate contributions.
@@ -236,13 +242,21 @@
          (owners (desktop-all d))
          (servers (append (declared-servers d) (append-map component-servers owners)))
          (resources (append (declared-skills d) (append-map component-skills owners))))
+    (let ((seen '()))
+      (for-each
+       (lambda (c)
+         (let* ((name (component-name c)) (other (assq-ref seen name)))
+           (when other
+             (error "conflicting component instances, share one value or use distinct names"
+                    name (class-name (class-of other)) (class-name (class-of c))))
+           (set! seen (acons name c seen))))
+       owners))
     (validate-resources 'server servers mcp-server-name)
     (validate-resources 'skill resources skill-name)
     (validate-models (desktop-models d))
     (%composition (inherit d) (mcp-servers servers) (skills resources))))
 
-;; The Guix spelling (editors (list emacs vim)) remains available for
-;; computed lists. The short spelling (editor emacs vim) expands to it.
+;; Ordinary Guix inheritance. Store the origin of each declaration for help.
 (define-syntax desktop
   (lambda (stx)
     (define (expand label parent clauses)
@@ -250,12 +264,11 @@
         (if (eq? key 'session) 'compositors (assq-ref %role-fields key)))
       (define (field clause)
         (let ((key (car (syntax->datum clause))))
-          (or (role-field key) (and (eq? key 'modes) 'profiles) key)))
+          (or (role-field key) key)))
       (define (lower clause)
         (syntax-case clause ()
           ((key value ...)
            (case (syntax->datum #'key)
-             ((modes) #'(profiles value ...))
              ((mcp-servers) #'(server-inputs value ...))
              ((skills) #'(skill-inputs value ...))
              (else
@@ -275,10 +288,9 @@
         (if parent
             #`(let ((base #,parent))
                 (check-roles
-                 (inherit-roles
-                  (%composition (inherit base)
-                            (sources (append 'sources* (desktop-sources base))) entry ...)
-                  'sources*)))
+                 (%composition (inherit base)
+                               (selected-session #f)
+                               (sources (append 'sources* (desktop-sources base))) entry ...)))
             #'(check-roles (%composition (sources 'sources*) entry ...)))))
     (syntax-case stx ()
       ((_ #:name name (tag base) rest ...)
@@ -311,31 +323,71 @@
 list, so the notifier and the bar come up before the wallpaper."
   (map cdr (desktop-named-roles d)))
 
+(define (installed-roles d)
+  "Group installed programs by role across logins, including local choices.
+A built-in role already appears under its session. Keep additional clients."
+  (let ((sessions (desktop-compositors d)))
+    (if (null? sessions) (desktop-named-roles d)
+        (map (lambda (entry provider)
+               (let ((role (car provider)))
+                 (cons (car entry)
+                       (delete-duplicates
+                        (append (filter-map
+                                 (lambda (session)
+                                   (let ((c (desktop-provider d role #:session session)))
+                                     (and (or (eq? role 'compositor) (not (eq? c session))) c)))
+                                 sessions)
+                                (if (eq? role 'agent) (cdr entry) '()))
+                        eq?))))
+             (desktop-named-roles d) (desktop-providers d)))))
+
+(define (desktop-agents d)
+  "All clients configured for this user, including login-specific clients."
+  (if (home-components? d) (home-agents d)
+      (assq-ref (installed-roles d) 'agents)))
+
 (define (desktop-all d)
-  "Every component D declares, including explicit alternatives."
+  "The same set of installed components for Guix, help and agents."
   (if (home-components? d) (home-members d)
-      (append (concatenate (desktop-roles d)) (desktop-applications d)
-              (desktop-model-components d))))
+      (delete-duplicates
+       (append (append-map cdr (installed-roles d))
+               (desktop-applications d) (desktop-model-components d))
+       eq?)))
 
 (define (desktop-session d)
-  "The primary session, or #f on a desktop without a session."
-  (primary (desktop-compositors d)))
+  "The session being rendered, or the default login."
+  (and (desktop? d) (or (selected-session d) (primary (desktop-compositors d)))))
+
+(define (declared-session d s)
+  (and s (or (and (memq s (desktop-compositors d)) s)
+             (find (lambda (item) (eq? (component-name item) (component-name s)))
+                   (desktop-compositors d))
+             (error "undeclared session" (component-name s)))))
+
+(define (configured-instance d choice)
+  ;; An independent application can configure the default already selected
+  ;; by the desktop. It never chooses a different editor or other role.
+  (and choice
+       (or (and (eq? choice (component-default choice))
+                (find (lambda (app)
+                        (and (eq? choice (component-default app))
+                             (eq? (component-name choice) (component-name app))))
+                      (desktop-applications d)))
+           choice)))
 
 (define* (desktop-provider d role #:key (session (desktop-session d)))
-  "Resolve the provider for ROLE. A native behavior belongs to SESSION."
-  (when (and session (not (memq session (desktop-compositors d))))
-    (error "undeclared session" (component-name session)))
-  (cond ((memq role '(session compositor)) session)
-        ((not (assq role desktop-role-specs)) (error "unknown desktop role" role))
-        ((and session (memq role (component-provides session))) session)
-        (else
-         (let* ((items (assq-ref (role-entries d) (assq-ref %role-fields role)))
-                (table (and session (assq-ref (desktop-session-roles d)
-                                              (component-name session))))
-                (choice (and table (assq role table))))
-           (if choice
-               (find (lambda (c) (eq? (component-name c) (cdr choice))) items)
-               (primary items))))))
+  "Resolve ROLE by dispatch on the login and its shared component."
+  (let ((s (declared-session d session)) (spec (assq role desktop-role-specs)))
+    (cond ((memq role '(session compositor)) s)
+          ((not spec) (error "unknown desktop role" role))
+          (else
+           (let* ((shared (primary (assq-ref (role-entries d) (second spec))))
+                  (component (configured-instance d shared))
+                  (answer (if s (resolve session-component s role component) component)))
+             (unless (or (not answer) (is-a? answer (third spec))
+                         (and (eq? answer s) (memq role (component-provides s))))
+               (error "invalid session component" role answer))
+             (configured-instance d answer))))))
 
 (define (desktop-external d role)
   "The external program for ROLE. A built-in behavior has no separate command."
@@ -350,33 +402,41 @@ list, so the notifier and the bar come up before the wallpaper."
        (desktop-named-roles d)))
 
 (define (desktop-primaries d)
-  "Active components, counting a multi-role provider only once."
-  (delete-duplicates (append (filter-map cdr (desktop-providers d))
-                             (desktop-applications d)
-                             (desktop-model-components d)) eq?))
+  "Only selected providers own session behavior."
+  (delete-duplicates (filter-map cdr (desktop-providers d)) eq?))
+
+(define (desktop-command-providers d)
+  "Independent tools may expose their own commands. Only the selected
+editor, terminal or picker supplies the corresponding session operation."
+  (delete-duplicates
+   (append (desktop-primaries d) (desktop-model-components d)
+           (if (desktop? d)
+               (remove (lambda (app)
+                         (any (lambda (spec) (is-a? app (third spec))) desktop-role-specs))
+                       (desktop-applications d))
+               (desktop-applications d))) eq?))
 
 (define (desktop-active d)
-  "Components selected in at least one session. Shared Home services exist once."
-  (if (null? (desktop-compositors d))
-      (desktop-primaries d)
-      (delete-duplicates
-       (append-map (lambda (s) (desktop-primaries (desktop-for-session d s)))
-                   (desktop-compositors d)) eq?)))
+  "Shared services include explicitly installed applications."
+  (delete-duplicates
+   (append (desktop-applications d) (desktop-model-components d)
+           (if (null? (desktop-compositors d))
+               (desktop-primaries d)
+               (append-map (lambda (s) (desktop-primaries (desktop-for-session d s)))
+                           (desktop-compositors d)))) eq?))
 
 (define (desktop-alternatives d)
   "Additional installations, in role order. No automatic failover."
-  (lset-difference eq? (desktop-all d) (desktop-primaries d)))
+  (lset-difference eq? (desktop-all d) (desktop-command-providers d)))
 
 (define (primary lst) (and (pair? lst) (car lst)))
 
 (define (desktop-for-session d session)
-  "Render SESSION as itself even when a different compositor is primary."
-  (unless (memq session (desktop-compositors d))
-    (error "undeclared session" session))
-  (if (eq? session (desktop-compositor d))
-      d
-      (%composition (inherit d)
-                (compositors (cons session (delq session (desktop-compositors d)))))))
+  "Render one login without changing the order or membership of the desktop."
+  (let ((s (declared-session d session)))
+    (unless s (error "expected a session"))
+    (if (eq? s (desktop-session d)) d
+        (%composition (inherit d) (selected-session s)))))
 
 (define-generic session-start)
 (define-method (session-start (session <session>) (c <component>) d)
@@ -396,6 +456,9 @@ list, so the notifier and the bar come up before the wallpaper."
          (i (and c (find (lambda (i) (eq? (command-name i) name))
                          (resolve component-commands c d)))))
     (and i (command-invocation i))))
+
+(define (desktop-picker-launch d)
+  (role-command d 'picker 'pick-application))
 
 (define (desktop-editor-launch d)
   (role-command d 'editor 'open-editor))
@@ -427,8 +490,7 @@ list, so the notifier and the bar come up before the wallpaper."
    (append-map (lambda (c) (resolve component-packages c)) (desktop-all d))))
 
 (define (desktop-config-files d)
-  "home-xdg-configuration-files entries for every component D declares, so an
-alternative keeps its config and switching to it is a one-line change."
+  "Render the configuration of each installed program once."
   (append-map (lambda (c) (resolve component-config-files c d)) (desktop-all d)))
 
 (define (desktop-home-files d)
@@ -442,8 +504,8 @@ alternative keeps its config and switching to it is a one-line change."
   (append (append-map (lambda (c) (resolve component-install-services c d)) (desktop-all d))
           (append-map (lambda (c) (resolve component-services c d)) (desktop-active d))))
 
-(define (desktop-profile-autostarts d)
-  (if (null? (desktop-profiles d)) '() (list "dots-profile --login")))
+(define (desktop-mode-autostarts d)
+  (if (null? (desktop-modes d)) '() (list "dots-mode --login")))
 
 (define-method (component-commands (c <terminal>) d)
   (list (command #:name 'open-terminal #:description "Open a terminal."
@@ -470,20 +532,33 @@ alternative keeps its config and switching to it is a one-line change."
     (filter identity (list (and (memq 'picker roles) (picker-command))
                            (and (memq 'lock roles) (lock-command))))))
 
-(define* (editor-intent c d #:key (requires '()) (unavailable "No graphical editor launch is configured."))
-  (let ((invocation (open-editor c (desktop-external d 'terminal))))
+(define* (editor-command c d #:key (requires '()) (unavailable "No graphical editor launch is configured."))
+  (let ((invocation (if (desktop-session d)
+                        (open-editor c (desktop-external d 'terminal))
+                        (component-command c))))
     (command #:name 'open-editor #:description "Open the editor, optionally with a file."
             #:file? #t #:command invocation #:requires requires
             #:unavailable (and (not invocation) unavailable))))
 
 (define-method (component-commands (c <editor>) d)
-  (list (editor-intent c d)))
+  (list (editor-command c d)))
 
 (define-method (component-commands (c <agent>) d)
   (let ((exec (desktop-terminal-exec d)))
     (list (command #:name 'open-agent #:description "Start the selected agent in a terminal."
                   #:command (and exec (string-append exec " " (component-launch c)))
                   #:unavailable (and (not exec) "A terminal is required.")))))
+
+(define (session-utilities capture)
+  "Desktop actions shared by sessions with playerctl and a region capture tool."
+  (list (command #:name 'capture-region #:description "Select an area to copy as an image."
+                 #:command capture)
+        (command #:name 'play-pause #:description "Play or pause the current media player."
+                 #:command "playerctl play-pause")
+        (command #:name 'next-track #:description "Skip to the next track."
+                 #:command "playerctl next")
+        (command #:name 'previous-track #:description "Return to the previous track."
+                 #:command "playerctl previous")))
 
 (define (desktop-commands d)
   "Pairs of provider and command for this session. Alternatives have no authority
@@ -497,20 +572,62 @@ to override the selected provider. Reject duplicate names before rendering."
                 (set! seen (cons name seen))
                 (cons c i)))
             (resolve component-commands c d)))
-     (desktop-primaries d))))
+     (desktop-command-providers d))))
 
-(define desktop-intents desktop-commands)
+;; A single bar configuration may serve several logins. Delegate buttons
+;; whose actions differ to the installed session-aware command runner.
+(define (bar-actions bar d)
+  (let* ((views (filter-map
+                 (lambda (s)
+                   (let ((view (desktop-for-session d s)))
+                     (and (eq? bar (desktop-bar view)) (component-uses bar view))))
+                 (desktop-compositors d)))
+         (base (if (null? views) (component-uses bar d) (car views))))
+    (map (lambda (row)
+           (if (every (lambda (uses) (equal? row (assq (car row) uses))) views)
+               row
+               (list (car row) (second row)
+                     (string-append "dots-home run " (symbol->string (fourth row))))))
+         base)))
 
-(define (role-command-name role)
-  (assq-ref '((terminal . open-terminal) (picker . pick-application)
-              (editor . open-editor) (lock . lock-screen) (agent . open-agent)) role))
+(define-method (component-commands (session <compositor>) d)
+  (let ((quit (component-quit session)))
+    (if quit
+        (cons (command #:name 'quit-session #:description "End this graphical session."
+                       #:command quit)
+              (next-method))
+        (next-method))))
+
+(define* (key-binding chord command #:optional value)
+  "Bind a portable Mod chord to a named operation and optional argument.
+Managed sessions translate the chord. The installed command checks VALUE."
+  (unless (and (string? chord)
+               (string-match "^Mod\\+((Shift|Ctrl|Alt)\\+)*[A-Za-z0-9_]+$" chord)
+               (symbol? command)
+               (string-match "^[a-z][a-z0-9-]*$" (symbol->string command))
+               (or (not value) (and (string? value)
+                                    (not (string-any char-set:iso-control value)))))
+    (error "invalid key binding" chord command value))
+  (list #f chord
+        (string-append "dots-home run " (symbol->string command)
+                       (if value (string-append " -- " (shell-word value)) ""))
+        command value))
 
 (define (desktop-actions d)
-  "Common launch actions. A session translates Mod into its native modifier."
-  (define (binding role chord)
-    (list role chord (role-command d role (role-command-name role))))
-  (list (binding 'terminal "Mod+Return") (binding 'picker "Mod+D")
-        (binding 'editor "Mod+E") (binding 'lock "Mod+Escape")))
+  "A single set of named operations shared by the managed compositors."
+  (define (binding role chord name)
+    (list role chord (role-command d role name) name))
+  (let* ((extra (desktop-bindings d))
+         (keys (map second extra))
+         (defaults (list (binding 'terminal "Mod+Return" 'open-terminal)
+                         (binding 'picker "Mod+D" 'pick-application)
+                         (binding 'picker "Mod+P" 'pick-command)
+                         (binding 'editor "Mod+E" 'open-editor)
+                         (binding 'lock "Mod+Escape" 'lock-screen))))
+    (unless (= (length keys) (length (delete-duplicates keys string-ci=?)))
+      (error "repeated key binding" keys))
+    (append (remove (lambda (b) (member (second b) keys string-ci=?)) defaults)
+            extra)))
 
 (define (desktop-autostarts d)
   "The commands the compositor spawns at session start, in role order."
@@ -519,7 +636,7 @@ to override the selected provider. Reject duplicate names before rendering."
                           (if session (session-start session c d)
                               (component-autostart c d)))
                         (desktop-primaries d))
-            (desktop-profile-autostarts d))))
+            (desktop-mode-autostarts d))))
 
 (define (desktop-gtk-css d)
   "Extra GTK3 rules contributed by D's components."
@@ -539,7 +656,8 @@ to override the selected provider. Reject duplicate names before rendering."
 
 (define (desktop-environment d)
   "Environment variables D's primaries put in every login shell."
-  (append-map component-environment (desktop-primaries d)))
+  (append-map component-environment
+              (if (desktop-session d) (desktop-command-providers d) (desktop-active d))))
 
 (define (session-environment d session)
   "Environment for SESSION. A plain login keeps the primary choices."
@@ -552,12 +670,16 @@ a session: set the identity that path lacks and start D's compositor."
       (format #f "\
 if [ -z \"$DISPLAY\" ] && [ \"$(tty)\" = /dev/tty1 ]; then
     export XDG_CURRENT_DESKTOP=~a
-    export XDG_SESSION_TYPE=wayland
+    export XDG_SESSION_TYPE=~a
     exec ~a
 fi
 "
           (desktop-xdg-name d)
-          (component-launch (desktop-compositor d)))))
+          (component-session-type (desktop-session d))
+          (let ((cmd (component-launch (desktop-compositor d))))
+            (if (eq? 'x11 (component-session-type (desktop-session d)))
+                (string-append "startx \"$(command -v " cmd ")\"")
+                cmd)))))
 
 (define (desktop-sessions d)
   (filter-map (lambda (c) (resolve component-session c d)) (desktop-compositors d)))

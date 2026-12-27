@@ -10,7 +10,7 @@
 (define (worker name agent)
   (user #:name name #:agents (list agent) #:mcp-servers (list (server name))))
 (define (inventory . users)
-  (site #:machines (list (machine #:host "demo" #:class <guest> #:users users))))
+  (site (machine #:host "demo" #:class <guest> #:users users)))
 (define left (worker "left" codex))
 (define right (worker "right" codex))
 (define pair (inventory left right))
@@ -52,11 +52,11 @@
 (define-desktop shared
   (inherit default-desktop)
   (session niri sway)
-  (picker fuzzel wofi)
+  (picker fuzzel)
   (agent claude-code))
 (define-desktop custom
   (inherit shared)
-  (session-roles '((sway (picker . wofi)))))
+  (session niri (with-components sway #:picker wofi)))
 (define owner
   (user #:name "guest" #:desktop custom #:agents (list qwen-code)
         #:mcp-servers (list (server "my-tools"))))
@@ -79,8 +79,8 @@
 (define local (model (name "small") (file "/models/small.gguf")))
 (define task
   (desktop (inherit custom)
-    (session-roles '((sway (idler . #f))))
-    (profiles (list (profile (name 'work) (traits '(awake)))))
+    (session niri (with-components sway #:idler #f))
+    (modes (list (mode (name 'work) (traits '(awake)))))
     (models (list local))))
 (define operator (user #:name "guest" #:desktop task))
 (define snapshot (explanation-index operator (machine #:host "demo" #:users (list operator))))
@@ -91,12 +91,12 @@
   "model-small" (cdr (plan "start-model" "small" #f)))
 (test-equal "stop the same model" "model-small" (cdr (plan "stop-model" "small" "sway")))
 (test-assert "unknown model refused" (string? (plan "start-model" "unknown" #f)))
-(test-assert "profile needs a name" (string? (plan "switch-profile" #f "niri")))
-(test-equal "supported profile" "work" (cdr (plan "switch-profile" "work" "niri")))
-(test-assert "unsupported profile" (string? (plan "switch-profile" "work" "sway")))
-(test-equal "leave a profile" "default" (cdr (plan "switch-profile" "default" "niri")))
+(test-assert "mode needs a name" (string? (plan "enable-mode" #f "niri")))
+(test-equal "supported mode" "work" (cdr (plan "enable-mode" "work" "niri")))
+(test-assert "unsupported mode" (string? (plan "enable-mode" "work" "sway")))
+(test-equal "leave a mode" "work" (cdr (plan "disable-mode" "work" "niri")))
 (test-error "duplicate choices refused" #t
-  (intent #:name 'demo #:description "Demo" #:command "hello" #:argument 'key
+  (command #:name 'demo #:description "Demo" #:command "hello" #:argument 'key
           #:choices '("same" "same")))
 (define limited (agent qwen-code #:servers '() #:skills '() #:models '("small")))
 (define managed

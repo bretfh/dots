@@ -10,7 +10,7 @@
   #:use-module (dots config ini)
   #:use-module (dots component)
   #:use-module (dots desktop)
-  #:use-module ((dots desktop profile base) #:select (profile-effect))
+  #:use-module ((dots desktop mode base) #:select (mode-effect))
   #:export (mako-config
             <mako> mako))
 
@@ -31,10 +31,11 @@
 
 (define-component mako <notifier>
   (description (c) "Mako handles notifications. The quiet trait controls its do-not-disturb mode.")
+  (packages (c) (cons "libnotify" (next-method)))
   (reload (c) "makoctl reload")
   (trait (c trait desktop)
     (and (eq? trait 'quiet)
-         (profile-effect
+         (mode-effect
           (check "modes=$(makoctl mode) || exit 2\nprintf '%s\\n' \"$modes\" | grep -Fxq do-not-disturb")
           (enter "makoctl mode -a do-not-disturb")
           (leave "makoctl mode -r do-not-disturb"))))

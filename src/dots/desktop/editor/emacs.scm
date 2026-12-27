@@ -8,10 +8,10 @@
   #:use-module (guix gexp)
   #:use-module (guix packages)
   #:use-module (guix build-system trivial)
-  #:use-module (gnu packages bash)
   #:use-module (gnu packages emacs)
   #:use-module (dots component)
   #:use-module (dots component import)
+  #:use-module (dots component application development)
   #:use-module (dots desktop theme base)
   #:use-module (dots desktop)
   #:export (<emacs> emacs vanilla-emacs))
@@ -44,23 +44,18 @@
     (license #f)))
 
 (define (home-emacs-daemon-shepherd-service package)
-  "Run one user daemon. The most recent graphical login names its display
-explicitly so a second compositor cannot send frames to the first socket."
+  "Run one user daemon. Each graphical client supplies its own display."
   (list
    (shepherd-service
     (provision '(emacs-daemon))
     (documentation "Emacs daemon (server) for emacsclient and EMMS.")
     (start #~(make-forkexec-constructor
-              (list #$(file-append bash "/bin/bash") "-c"
-                    (string-append
-                     "state=$XDG_RUNTIME_DIR/dots-emacs-display; "
-                     "if test -r \"$state\" && read -r display < \"$state\" "
-                     "&& test -S \"$XDG_RUNTIME_DIR/$display\"; then "
-                     "export WAYLAND_DISPLAY=$display; fi; "
-                     "rm -f \"$XDG_RUNTIME_DIR/emacs/server\" 2>/dev/null; "
-                     "exec " #$(file-append package "/bin/emacs")
-                     " --init-directory=\"${XDG_CONFIG_HOME:-$HOME/.config}/emacs\""
-                     " --fg-daemon"))
+              (list #$(file-append package "/bin/emacs")
+                    (string-append "--init-directory="
+                                   (or (getenv "XDG_CONFIG_HOME")
+                                       (string-append (getenv "HOME") "/.config"))
+                                   "/emacs")
+                    "--fg-daemon" "--load" #$(local-file "dots-display.el"))
               #:log-file (string-append
                           (or (getenv "XDG_STATE_HOME")
                               (string-append (getenv "HOME") "/.local/state"))
@@ -75,9 +70,20 @@ explicitly so a second compositor cannot send frames to the first socket."
                                "  (mapc #'disable-theme custom-enabled-themes)\n"
                                "  (load-theme '" name " t))\n"))))
 
+(define client "sh ~/.config/dots/emacs/emacsclient")
+
+(define (lisp-packages)
+  "Pair the same runtimes used outside Emacs with their Emacs front ends."
+  (append (component-packages guile-development)
+          (component-packages common-lisp)
+          (component-packages clojure-development)
+          '("emacs-geiser" "emacs-geiser-guile" "emacs-arei"
+            "emacs-sly" "emacs-sly-asdf" "emacs-cider" "emacs-clojure-mode")))
+
 (define-component emacs <editor>
   #:slots ((package #:init-keyword #:package #:init-value emacs-pgtk #:getter editor-package)
            (starter? #:init-keyword #:starter? #:init-value #t #:getter starter?)
+           (lisps? #:init-keyword #:lisps? #:init-value #t #:getter lisps?)
            (daemon? #:init-keyword #:daemon? #:init-value #f #:getter daemon?)
            (theme? #:init-keyword #:theme? #:init-value #f #:getter themed?)
            (extensions #:init-keyword #:extensions #:init-value '() #:getter extensions)
@@ -88,16 +94,16 @@ explicitly so a second compositor cannot send frames to the first socket."
   (description (c)
     (if (daemon? c) "Open frames on the user's Emacs daemon." "Open files in Emacs."))
   (commands (c d)
-    (list (editor-intent c d #:requires (if (daemon? c) '("emacs-daemon") '()))))
+    (list (editor-command c d #:requires (if (daemon? c) '("emacs-daemon") '()))))
   (packages (c)
     (append (list (editor-package c)) (extensions c) (tools c)
+            (if (lisps? c) (lisp-packages) '())
             (if (null? (grammars c)) '()
                 (cons "tree-sitter"
                       (map (lambda (lang) (string-append "tree-sitter-" (symbol->string lang)))
                            (grammars c))))))
-  (launch (c) (if (daemon? c) "emacsclient -c" "emacs"))
-  (command (c) (if (daemon? c) "emacsclient -t" "emacs -nw"))
-  (autostart (c d) (and (daemon? c) "sh ~/.config/dots/emacs-session"))
+  (launch (c) (if (daemon? c) (string-append client " -c") "emacs"))
+  (command (c) (if (daemon? c) (string-append client " -t") "emacs -nw"))
   (retint (c d)
     (and (daemon? c) (themed? c)
          "emacsclient -e \"(load \\\"~/.config/dots/emacs/theme.el\\\" nil t)\" >/dev/null"))
@@ -113,19 +119,14 @@ explicitly so a second compositor cannot send frames to the first socket."
      (else '())))
   (config-files (c d)
     (append
-     (if (themed? c) (list (list "dots/emacs/theme.el" (emacs-theme-el d))) '())
      (if (daemon? c)
-         (list (list "dots/emacs-session"
-                     (plain-file "emacs-session"
-                     "set -eu
-state=${XDG_RUNTIME_DIR:?}/dots-emacs-display
-printf '%s\\n' \"${WAYLAND_DISPLAY:?}\" > \"$state.$$\"
-mv -f \"$state.$$\" \"$state\"
-exec herd restart emacs-daemon
-")))
+         (list (list "dots/emacs/emacsclient" (local-file "emacsclient.sh")))
+         '())
+     (if (and (desktop? d) (themed? c))
+         (list (list "dots/emacs/theme.el" (emacs-theme-el d)))
          '()))))
 
-(define vanilla-emacs (make <emacs> #:starter? #f))
+(define vanilla-emacs (make <emacs> #:starter? #f #:lisps? #f))
 
 (define-method (open-editor (editor <emacs>) terminal)
-  (if (daemon? editor) "emacsclient -c -n" (component-launch editor)))
+  (if (daemon? editor) (string-append client " -c -n") (component-launch editor)))

@@ -247,16 +247,32 @@ appended last so the cascade picks them."
            (string-split text #\newline))
    "\n"))
 
-(define (combined-yuck config-dir modules)
+(define %widget-modules
+  '("eww.yuck" "bar.yuck" "network.yuck" "audio.yuck"
+    "media.yuck" "control.yuck" "echo.yuck"))
+
+(define %widget-files '("broker.bb" "menu-toggle" "brightness-set"))
+
+(define %widget-tools
+  '("babashka" "brightnessctl" "ddcutil" "font-nerd-symbols" "network-manager"
+    "playerctl" "pulseaudio" "xdg-utils" "gtk+:bin" "xdotool" "xprop"))
+
+(define (widget-file name)
+  (or (and=> (search-path %load-path (string-append "dots/desktop/bar/eww/" name))
+             canonicalize-path)
+      (error "missing Eww widget file" name)))
+
+(define (combined-yuck d modules)
+  "Use the bundled panel unless the site supplies its own ordered modules."
   (string-join
-   (map (lambda (name) (drop-includes (slurp (string-append config-dir "/eww/" name))))
-        modules)
+   (map (lambda (name)
+          (drop-includes
+           (slurp (if modules
+                      (string-append (desktop-assets d) "/eww/" name)
+                      (widget-file name)))))
+        (or modules %widget-modules))
    "\n"))
 
-;;; The launcher row and the power menu used to name alacritty, fuzzel,
-;;; emacsclient and gtklock literally in bar.yuck and control.yuck -- a second
-;;; copy of choices the desktop already makes. They are variables now, defined
-;;; from the desktop and prepended to the stitched layout.
 (define (session-vars-yuck uses)
   (string-join
    (map (lambda (use)
@@ -267,34 +283,44 @@ appended last so the cascade picks them."
    "\n"))
 
 (define-component eww <bar>
-  #:slots ((modules #:init-keyword #:modules #:init-value '() #:getter widget-sources)
+  #:slots ((modules #:init-keyword #:modules #:init-value #f #:getter widget-sources)
            (assets #:init-keyword #:assets #:init-value '() #:getter widget-assets)
            (tools #:init-keyword #:tools #:init-value '() #:getter widget-tools)
-           (startup #:init-keyword #:startup #:init-value "eww open bar" #:getter widget-start)
+           (startup #:init-keyword #:startup #:init-value #f #:getter widget-start)
            (services #:init-keyword #:services #:init-value '() #:getter widget-services)
-           (style #:init-keyword #:style #:init-value #f #:getter widget-style))
-  (description (c) "Eww displays widgets from the site's selected sources.")
-  (packages (c) (cons "eww" (widget-tools c)))
+           (style #:init-keyword #:style #:init-value eww-style #:getter widget-style))
+  (description (c) "Eww provides a themed panel with session, audio, network and media controls.")
+  (packages (c)
+    (append (list "eww") (widget-tools c)
+            (if (widget-sources c) '() %widget-tools)))
   (uses (c d)
-    (list (list 'terminal "Terminal button" (and=> (desktop-external d 'terminal) component-launch))
-          (list 'picker "Applications button" (and=> (desktop-external d 'picker) component-launch))
-          (list 'editor "Editor button" (desktop-editor-launch d))
-          (list 'lock "Lock button" (and=> (desktop-external d 'lock) component-command))
-          (list 'compositor "Quit button" (and=> (desktop-compositor d) component-quit))))
-  (launch (c) (widget-start c))
+    (list (list 'terminal "Terminal button" (and=> (desktop-external d 'terminal) component-launch) 'open-terminal)
+          (list 'picker "Applications button" (desktop-picker-launch d) 'pick-application)
+          (list 'editor "Editor button" (desktop-editor-launch d) 'open-editor)
+          (list 'lock "Lock button" (and=> (desktop-external d 'lock) component-command) 'lock-screen)
+          (list 'compositor "Quit button" (and=> (desktop-compositor d) component-quit) 'quit-session)))
+  (launch (c)
+    (or (widget-start c)
+        (if (widget-sources c) "eww open bar" "eww open-many echo bar")))
   (reload (c) "eww reload")
-  (services (c d) (widget-services c))
+  (services (c d)
+    (if (any (lambda (s) (eq? c (desktop-provider d 'bar #:session s)))
+             (desktop-compositors d))
+        (widget-services c) '()))
   (config-files (c d)
     (define (asset name)
       (let ((path (string-append "eww/" name)))
         (list path (desktop-asset d path))))
     (append
      (map asset (widget-assets c))
-     (if (widget-style c)
+     (if (widget-sources c) '()
+         (map (lambda (name)
+                (list (string-append "eww/" name) (local-file (widget-file name))))
+              %widget-files))
+     (if (and (widget-style c) (desktop-theme d))
          (list (list "eww/eww.scss"
                      (plain-file "eww.scss" ((widget-style c) (desktop-theme d))))) '())
-     (if (null? (widget-sources c)) '()
-         (list (list "eww/eww.yuck"
-                     (plain-file "eww.yuck"
-                       (string-append (session-vars-yuck (component-uses c d)) "\n"
-                                      (combined-yuck (desktop-assets d) (widget-sources c))))))))))
+     (list (list "eww/eww.yuck"
+                 (plain-file "eww.yuck"
+                   (string-append (session-vars-yuck (bar-actions c d)) "\n"
+                                  (combined-yuck d (widget-sources c)))))))))

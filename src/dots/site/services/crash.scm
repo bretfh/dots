@@ -118,7 +118,9 @@
             (let ((prompt (format #f "A program crashed. Use the diagnose-crash skill. Program: ~a (~a), signal ~a, core: ~a, record: ~a/~a.scm"
                                   (or (field c 'exe) "unknown") (field c 'comm) (field c 'signal)
                                   (field c 'core) dir id)))
-              (execl "/bin/sh" "sh" "-c" (string-append #$ask " \"$1\"") "sh" prompt))))))))
+              (let ((command #$ask))
+                (unless command (error "no agent configured for this session"))
+                (execl "/bin/sh" "sh" "-c" (string-append command " \"$1\"") "sh" prompt)))))))))
 
 (define crash-skill
   (skill

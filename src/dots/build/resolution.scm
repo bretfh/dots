@@ -2,7 +2,8 @@
 ;;; objects it was asked about, never a hostname or a printed package name.
 (define-module (dots build resolution)
   #:use-module (srfi srfi-1)
-  #:export (declaration-file site-root check-keywords with-resolution resolve resolution-answers))
+  #:use-module (oop goops)
+  #:export (declaration-file site-root check-keywords make-site-object with-resolution resolve resolution-answers))
 
 (define current-answers (make-parameter #f))
 
@@ -45,3 +46,16 @@
   (or (and source (not (absolute-file-name? source))
            (and=> (search-path %load-path source) canonicalize-path))
       source))
+
+
+(define (make-site-object class . args)
+  "Construct CLASS with the site's own slots. GOOPS normally ignores
+unknown init keywords, which would silently discard a misspelled setting."
+  (check-keywords args)
+  (let ((keys (map slot-definition-init-keyword (class-slots class))))
+    (let loop ((rest args))
+      (unless (null? rest)
+        (unless (memq (car rest) keys)
+          (error "unknown keyword" (class-name class) (car rest)))
+        (loop (cddr rest)))))
+  (apply make class args))

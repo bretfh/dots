@@ -10,6 +10,7 @@
   #:use-module (gnu system)
   #:use-module (gnu home)
   #:use-module (gnu services)
+  #:use-module ((dots site services hardening) #:select (firewall-service-type))
   #:use-module (gnu home services)
   #:use-module ((guix packages) #:select (package? package-name))
   #:use-module (guix gexp)
@@ -21,9 +22,9 @@
   #:use-module (dots desktop)
   #:use-module ((dots component import) #:select (user-file-plans generated-outputs))
   #:use-module (dots tools methods)
-  #:use-module ((dots tools commands) #:select (help-cards))
+  #:use-module ((dots tools commands) #:select (help-cards command-plan))
   #:use-module (dots site machine)
-  #:use-module (dots desktop profile base)
+  #:use-module (dots desktop mode base)
   #:use-module (dots component shell base)
   #:use-module (dots desktop theme base)
   #:use-module (dots site user)
@@ -43,8 +44,8 @@
 (define (selection-source d role provider)
   "Explain a local override before falling back to the list of installed programs."
   (let* ((session (desktop-session d))
-         (local (and session (assq-ref (desktop-session-roles d) (component-name session)))))
-    (or (and role local (assq role local) (origin d 'session-roles))
+         (local (and session (session-components session))))
+    (or (and role local (assq role local) (origin d 'compositors))
         (and provider (origin d provider))
         (origin d (if role (second (assq role desktop-role-specs)) 'applications)))))
 
@@ -101,18 +102,20 @@
 (define (paths prefix files)
   (map (lambda (entry) (string-append prefix (car entry))) files))
 
-(define (uses d role)
+(define (uses d role provider)
   (list->vector
    (append-map
     (lambda (c)
-      (filter-map
-       (match-lambda
-         ((key where command)
-          (and (eq? role key) command
-               `((program . ,(program c)) (location . ,where)
-                 (command . ,command)
-                 (alternative . ,(not (memq c (desktop-active d))))))))
-       (component-uses c (if (is-a? c <session>) (desktop-for-session d c) d))))
+      (let ((view (if (is-a? c <session>) (desktop-for-session d c) d)))
+        (if (not (eq? provider (desktop-provider view role))) '()
+            (filter-map
+             (match-lambda
+               ((key where command . _)
+                (and (eq? role key) command
+                     `((program . ,(program c)) (location . ,where)
+                       (command . ,command)
+                       (alternative . ,(not (memq c (desktop-active d))))))))
+             (component-uses c view)))))
     (desktop-all d))))
 
 (define (program-fields d role c primary? sessions)
@@ -123,14 +126,19 @@
                      (resolve component-session c d))))
     `((description . ,(component-description c))
       (implementation . ,(label (component-implementation c)))
-      (launch . ,(if (eq? role 'editor)
-                     (open-editor c (desktop-terminal d))
-                     (component-launch c)))
+      ,@(if (eq? role 'editor)
+            `((launches . ,(list->vector
+                            (map (lambda (s)
+                                   (let ((view (desktop-for-session d s)))
+                                     `((session . ,(program s))
+                                       (launch . ,(open-editor c (desktop-external view 'terminal))))))
+                                 (desktop-compositors d)))))
+            `((launch . ,(component-launch c))))
       (provides . ,(names (component-provides c)))
       (login-package . ,(and login (member (package-label login) (map package-label sessions)) (package-label login)))
       (command . ,(component-command c))
       (variables . ,(if primary? (names (map car (component-environment c))) #()))
-      (startup . ,(and primary? session (session-start session c d)))
+      (startup . ,(and session (memq c (desktop-primaries d)) (session-start session c d)))
       (services . ,(names (map (compose service-type-name service-kind) run)))
       (install . ,(names (map (compose service-type-name service-kind) install)))
       (packages . ,(names (delete-duplicates
@@ -150,25 +158,27 @@
 (define (shortcut-topics d)
   (append-map
    (lambda (session)
-     (let ((context (desktop-for-session d session)))
+     (let* ((context (desktop-for-session d session))
+            (actions (component-uses session context)))
        (map (match-lambda
               ((chord action)
                (let* ((use (find (lambda (a) (and (third a) (equal? chord (second a))))
-                                 (component-uses session context)))
+                                 actions))
                       (role (and use (car use))))
                  `((kind . "shortcut") (name . ,chord)
                    (program . ,(program session)) (action . ,action)
                    (opens . ,(and role (label role)))
-                   (source . ,(if role
-                                  (selection-source context role (desktop-provider context role))
-                                  (origin d 'compositors)))))))
+                   (operation . ,(and use (pair? (cdddr use)) (label (fourth use))))
+                   (source . ,(cond (role (selection-source context role (desktop-provider context role)))
+                                    (use (origin d 'bindings))
+                                    (else (origin d 'compositors))))))))
             (component-bindings session context))))
    (desktop-compositors d)))
 
 (define (command-topic provider i source session xdg bindings)
   ;; Preserve the original wire tag for installed help readers.
   ;; A built-in action can exist without an external entry point.
-  `((kind . "intent") (name . ,(label (command-name i)))
+  `((kind . "command") (name . ,(label (command-name i)))
     (provider . ,(if (string? provider) provider (program provider))) (source . ,source)
     (invocation . ,(cond ((command-native? i) "native-only")
                          ((command-unavailable i) "unavailable")
@@ -182,42 +192,53 @@
     (unavailable . ,(command-unavailable i)) (command . ,(command-invocation i))
     (bindings . ,(names bindings))))
 
-(define (command-topics d)
-  (append-map
-   (lambda (session)
-     (let* ((view (if session (desktop-for-session d session) d))
-            (bindings (if session (component-uses session view) '()))
-            (commands (desktop-commands view))
-            (profile (profile-command view)))
-       (map
-        (match-lambda
-          ((provider . i)
-           (let* ((s (and (not (eq? (command-scope i) 'home)) session))
-                  (role (find (lambda (entry) (eq? (cdr entry) provider))
-                              (desktop-providers view)))
-                  (source (cond ((string? provider) (origin d 'profiles))
-                                ((eq? 'local-models (component-name provider)) (origin d 'models))
-                                (else (selection-source view (and role (car role)) provider)))))
-             (command-topic provider i source (and s (program s))
+(define (command-topics d remaps)
+  ;; The same user remap can run directly under Shepherd or share a mode's
+  ;; state and session selection. Follow its command scope in both cases.
+  (define requests (remap-commands d remaps))
+  (define sessions (if (and d (desktop-session d)) (desktop-compositors d) '(#f)))
+  (define (session-bindings session)
+    (if session (component-uses session (desktop-for-session d session)) '()))
+  (define bindings (map session-bindings sessions))
+  ;; A Home command has one entry even when different sessions bind it.
+  (define home-bindings (concatenate bindings))
+  (define (for-session session shortcuts)
+    (let* ((view (if session (desktop-for-session d session) d))
+           (providers (if d (desktop-providers view) '())))
+      (map
+       (match-lambda
+         ((provider . i)
+          (let* ((s (and (eq? (command-scope i) 'session) session))
+                 (role (find (lambda (entry) (eq? (cdr entry) provider)) providers))
+                 (source (cond ((equal? provider "dots-mode") (origin d 'modes))
+                               ((string? provider) #f)
+                               ((eq? 'local-models (component-name provider)) (origin d 'models))
+                               (else (selection-source view (and role (car role)) provider)))))
+            (command-topic provider i source (and s (program s))
                            (and s (component-xdg-name s))
-               (if (not s) '()
-                   (filter-map
-                    (match-lambda
-                      ((key location action)
-                       (and action (eq? (command-name i) (role-command-name key))
-                            (eq? provider (desktop-provider view key)) location)))
-                    bindings))))))
-        (append (if profile (list (cons "dots-profile" profile)) '())
-                (map (lambda (i) (cons "dots-mode" i)) (mode-commands view))
-                commands))))
-   (if (desktop-session d) (desktop-compositors d) '(#f))))
+                           (delete-duplicates
+                            (filter-map
+                             (match-lambda
+                               ((key location action name . _)
+                                (and action (eq? (command-name i) name)
+                                     (or (not key) (eq? provider (assq-ref providers key)))
+                                     location))
+                               (_ #f))
+                             (if s shortcuts home-bindings)))))))
+       (append (map (lambda (i)
+                      (cons (if (eq? (command-scope i) 'home) "shepherd" "dots-mode") i))
+                    requests)
+               (if d (map (lambda (i) (cons "dots-mode" i)) (mode-commands view)) '())
+               (if d (desktop-commands view) '())))))
+  (delete-duplicates (append-map for-session sessions bindings)))
 
-(define (check-commands topics)
-  "Only distinct graphical sessions can overload a name."
+(define (check-commands d topics)
+  "Only distinct graphical sessions can overload a name. Validate each custom
+shortcut against exactly the command and argument table the Home will run."
   (let ((seen '()))
     (for-each
      (lambda (topic)
-       (when (equal? "intent" (assq-ref topic 'kind))
+       (when (equal? "command" (assq-ref topic 'kind))
          (let ((name (assq-ref topic 'name)) (session (assq-ref topic 'xdg)))
            (when (any (lambda (entry)
                         (and (equal? name (car entry))
@@ -227,10 +248,24 @@
              (error "ambiguous command" name session))
            (set! seen (acons name session seen)))))
      topics))
+  (when (and (desktop? d) (pair? (desktop-bindings d)))
+    (let ((index `((topics . ,(list->vector topics)))))
+      (for-each
+       (lambda (session)
+         (let ((xdg (component-xdg-name session)))
+           (for-each
+            (match-lambda
+              ((#f chord _ name value)
+               (let ((result (command-plan index (label name) value xdg)))
+                 (when (string? result)
+                   (error "invalid key binding" xdg chord name value result))))
+              (_ #f))
+            (component-uses session (desktop-for-session d session)))))
+       (desktop-compositors d))))
   topics)
 
 (define (desktop-topics d sessions)
-  (define roles (desktop-named-roles d))
+  (define roles (installed-roles d))
   (define role-topics
     (match-lambda
       ((role field class doc)
@@ -248,7 +283,9 @@
                     (summary . ,doc)
                     (source . ,(cond ((and native? primary?) (origin d 'compositors))
                                      (primary? (selection-source d role c))
-                                     (else (or (origin d c) (origin d field)))))
+                                     ((memq c (assq-ref (desktop-named-roles d) field))
+                                      (or (origin d c) (origin d field)))
+                                     (else (origin d 'compositors))))
                     ,@(if (and c (eq? role 'agent)) (agent-fields c d) '())
                     (built-in . ,(names built-in))
                     (providers . ,(list->vector
@@ -259,7 +296,7 @@
                                         (desktop-compositors d))))
                     (selected . ,(and first (program first)))
                     (alternatives . ,(names (map program (delq first items))))
-                    (uses . ,(if (and primary? c) (uses d role) #()))
+                    (uses . ,(if c (uses d role c) #()))
                     ,@(if c (program-fields d role c primary? sessions) '()))))
               (if placeholder? (cons #f items) items))))))
   (append
@@ -269,30 +306,30 @@
    (map (lambda (c)
           `((kind . "application") (name . ,(program c))
             (source . ,(or (origin d c) (origin d 'applications)))
-            ,@(program-fields d 'application c #t sessions)))
+            (uses . #())
+            ,@(program-fields d 'application c (memq c (desktop-primaries d)) sessions)))
         (desktop-applications d))
    (resource-topics d)
    (map (lambda (c)
           `((kind . "models") (name . "models")
             (models . ,(names (map model-name (desktop-models d))))
             (source . ,(origin d 'models))
-            ,@(program-fields d 'application c #t sessions)))
+            ,@(program-fields d 'application c (memq c (desktop-primaries d)) sessions)))
         (desktop-model-components d))
-   (delete-duplicates (command-topics d))
    (shortcut-topics d)
-   (if (not (desktop-theme d)) '()
+   (if (not (and (desktop? d) (desktop-theme d))) '()
        (list `((kind . "theme") (name . ,(label (theme-name (desktop-theme d))))
            (source . ,(origin d 'theme))
            (alternatives . ,(names (map theme-name (desktop-themes d)))))))
    (map (lambda (p)
-          `((kind . "profile") (source . ,(origin d 'profiles))
-            ,@(profile-report p d)
+          `((kind . "mode") (source . ,(origin d 'modes))
+            ,@(mode-report p d)
             (sessions . ,(list->vector
                           (map (lambda (s)
                                  `((session . ,(program s))
-                                   ,@(profile-report p (desktop-for-session d s))))
+                                   ,@(mode-report p (desktop-for-session d s))))
                                (desktop-compositors d))))))
-        (desktop-profiles d))))
+        (desktop-modes d))))
 
 ;; Restrict class lookup to the objects selected for this user and host.
 (define (class-descriptions instances)
@@ -311,8 +348,7 @@
                      instances)))))
 
 (define (specializers generic m)
-  (map (compose class-name car method-specializers)
-       (or (compute-applicable-methods generic (list m)) '())))
+  (map (compose class-name car method-specializers) (method-chain generic m)))
 
 (define (boot-topic os)
   (let ((config (operating-system-bootloader os)))
@@ -341,8 +377,9 @@
   (define (topic kind target name packages)
     `((kind . ,kind) (target . ,target) (name . ,(label name))
       (packages . ,(names (delete-duplicates packages)))))
-  (define (direct target groups packages known)
-    (let* ((all (filter-map package-label packages))
+  (define (direct target requests packages known)
+    (let* ((groups (map (lambda (g) (cons (car g) (resolve-packages (cdr g)))) requests))
+           (all (filter-map package-label packages))
            (grouped (filter-map
                      (lambda (g)
                        (let ((members (lset-intersection equal? (filter-map package-label (cdr g)) all)))
@@ -391,20 +428,24 @@
              (map (lambda (i) (command-topic app i #f "system" #f '())) operations))))
    (resolve machine-applications m)))
 
-(define (network-topic m)
+(define (network-topic m os)
+  (define firewall
+    (and os (find (lambda (s) (eq? (service-kind s) firewall-service-type))
+                  (operating-system-user-services os))))
+  (define policy (and firewall (service-value firewall)))
   (define (rule proto port from interface)
     `((protocol . ,(label proto)) (port . ,port)
       (from . ,(names from)) (interface . ,interface)))
   `((kind . "networking") (name . "networking")
-    (input-policy . ,(machine-input-policy m))
+    (input-policy . ,(and policy (car policy) "drop"))
     (firewall-methods . ,(names (specializers machine-firewall m)))
     (rules . ,(list->vector
                (append
-                (map (lambda (entry) (apply rule entry)) (resolve machine-firewall m))
+                (map (lambda (entry) (apply rule entry)) (or (and policy (car policy)) '()))
                 (filter-map
                  (match-lambda
                    ((host port from) (and (pair? from) (rule 'tcp port from #f))))
-                 (resolve application-endpoints m)))))))
+                 (if policy (second policy) '())))))))
 
 (define (target-index m u)
   ;; Inspect the native values. A Home-only declaration has no implied OS.
@@ -412,15 +453,13 @@
     (let* ((os (and (not (home-only? m)) (resolve machine->operating-system m)))
            (home (and u (resolve machine-home m u)))
            (d (and u (resolve user-components u m)))
-           (choices (check-commands
+           (choices (check-commands d
                      (append (system-topics m)
-                            (if u (map (lambda (i) (command-topic "shepherd" i #f #f #f '()))
-                                       (remap-commands (user-remaps u))) '())
+                            (if u (command-topics d (user-remaps u)) '())
                             (if d (desktop-topics d (resolve machine-session-packages m)) '())
                             (if u (map import-topic (resolve user-file-plans u m)) '()))))
            (machine `((kind . "machine") (name . ,(machine-host-name m))
                       (classes . ,(lineage m))
-                      (system-source . ,(cond ((not os) #f) ((system-base m) "supplied OS") (else "machine class")))
                       (locale . ,(and os (operating-system-locale os)))
                       (timezone . ,(and os (operating-system-timezone os)))
                       (system-services . ,(names (if os (map (compose service-type-name service-kind)
@@ -432,9 +471,11 @@
         (home . ,(and u (resolve user-home-directory u m)))
         (topics . ,(list->vector
                     (append (filter identity (list machine account (and os (boot-topic os))
-                                                   (network-topic m)))
+                                                   (network-topic m os)))
                             choices (package-topics u m choices os home))))
-        (classes . ,(class-descriptions (cons m (if u (cons u (if d (desktop-all d) '())) '()))))
+        (classes . ,(class-descriptions
+                    (append (list m) (resolve machine-applications m)
+                            (if u (list u) '()) (if d (desktop-all d) '()))))
         (questions . ,(generic-report #f))))))
 
 (define (machine-index m)

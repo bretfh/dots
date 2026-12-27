@@ -1,15 +1,15 @@
 ;;; Home supplies the plans. Keep just a selection and the names of effects
 ;;; we changed in this session. No commands are read from mutable state.
-(define-module (dots desktop profile runtime)
+(define-module (dots desktop mode runtime)
   #:use-module (ice-9 format)
   #:use-module (ice-9 match)
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 textual-ports)
   #:use-module (srfi srfi-1)
-  #:export (run-profiles run-session-profiles))
+  #:export (run-modes run-session-modes))
 
 (define (warn fmt . args)
-  (apply format (current-error-port) (string-append "dots-profile: " fmt "~%") args))
+  (apply format (current-error-port) (string-append "dots-mode: " fmt "~%") args))
 
 (define (save-state file name keys)
   (let* ((port (mkstemp! (string-append file ".XXXXXX")))
@@ -46,7 +46,7 @@
 (define (show-status current plan owned)
   (format #t "Selected: ~a~%" current)
   (let ((ok (and plan #t)))
-    (unless plan (warn "profile no longer declared: ~a" current))
+    (unless plan (warn "mode no longer declared: ~a" current))
     (for-each
      (lambda (action)
        (let ((state (observe action)) (key (car action)))
@@ -116,7 +116,7 @@
         (rollback)
         #f))))
 
-(define* (run-session-profiles tables args
+(define* (run-session-modes tables args
                                #:optional (desktop (getenv "XDG_CURRENT_DESKTOP")))
   (let* ((ids (string-split (string-downcase (or desktop "")) #\:))
          (matching (filter (lambda (table) (member (car table) ids)) tables))
@@ -125,16 +125,16 @@
                       ((= (length matching) 1) (car matching))
                       (else #f))))
     (if table
-        (run-profiles (cdr table) args
+        (run-modes (cdr table) args
                       (append-map (lambda (t) (filter list? (cdr t))) tables))
         (begin (warn "cannot identify a single session from XDG_CURRENT_DESKTOP=~s" desktop)
                #f))))
 
-(define* (run-profiles plans args #:optional (available plans))
+(define* (run-modes plans args #:optional (available plans))
   "Coordinate live effects. A new display has no owned effects."
   (define runtime (or (getenv "XDG_RUNTIME_DIR") (error "no user runtime directory")))
   (define display (basename (or (getenv "WAYLAND_DISPLAY") "console")))
-  (define state (string-append runtime "/dots-profile-" display))
+  (define state (string-append runtime "/dots-mode-" display))
   (define (current)
     (if (file-exists? state)
         (string-tokenize (call-with-input-file state get-string-all))
@@ -142,7 +142,7 @@
   ;; The per-display files are the ownership ledger. Under the same
   ;; lock count only other live displays, ignoring temporary state files.
   (define (other-owners)
-    (define prefix "dots-profile-")
+    (define prefix "dots-mode-")
     (append-map
      (lambda (entry)
        (let* ((file (string-append runtime "/" entry))
@@ -185,7 +185,7 @@
                      plan))))))
   (define (switch request)
     ;; Two displays can both ask Shepherd to change a user-wide service.
-    (let ((lock (open (string-append runtime "/dots-profile.lock")
+    (let ((lock (open (string-append runtime "/dots-mode.lock")
                       (logior O_CREAT O_WRONLY O_CLOEXEC) #o600)))
       (dynamic-wind
         (lambda () (flock lock LOCK_EX))
@@ -210,7 +210,7 @@
                    ((name . actions)
                     (format #t "~a ~a~a~%" (if (member name (string-split selected #\+)) "*" " ") name
                             (if (list? actions) "" (format #f " (unsupported: ~a)" actions)))))
-                 plans))
+                 (remove (lambda (p) (string-prefix? "remap/" (car p))) plans)))
      #t)
     (("--status")
      (let* ((snapshot (current))

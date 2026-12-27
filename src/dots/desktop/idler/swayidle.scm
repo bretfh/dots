@@ -8,7 +8,7 @@
   #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots component)
   #:use-module (dots desktop)
-  #:use-module ((dots desktop profile base) #:select (profile-effect))
+  #:use-module ((dots desktop mode base) #:select (mode-effect))
   #:export (<swayidle> swayidle))
 
 (define session-state
@@ -44,7 +44,7 @@ marker=\"$dir/awake-$pid\"
   (config-files (c d) (list (list "swayidle/start" (plain-file "start-idle" idle-script))))
   (trait (c trait desktop)
     (and (eq? trait 'awake) (component-autostart c desktop)
-         (profile-effect
+         (mode-effect
           (check (idle-action "test -f \"$marker\""))
           (enter (idle-action "touch \"$marker\""))
           (leave (idle-action "rm -f \"$marker\""))

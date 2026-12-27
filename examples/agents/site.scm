@@ -8,4 +8,4 @@
         #:models (list (model (name "small") (file "/home/guest/models/small.gguf")
                               (description "Local GGUF model")))))
 
-(site #:machines (list (machine #:host "demo" #:users (list guest))))
+(site (machine #:host "demo" #:users (list guest)))

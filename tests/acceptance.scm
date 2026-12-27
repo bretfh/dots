@@ -8,7 +8,7 @@
 (define m (select-machine inventory))
 (define u (and (pair? (machine-users m)) (select-user inventory)))
 (define d (and u (user-desktop u m)))
-(define vi (and d (desktop (inherit d) (editor vim emacs))))
+(define vi (and d (desktop (inherit d) (editor vim))))
 (define index (if u (explanation-index u m) (machine-index m)))
 (define (field name key)
   (assq-ref (vector-ref (assq-ref (explain-report index name) 'matches) 0) key))
@@ -43,7 +43,7 @@
       (machine-users host))))
  (site-machines inventory))
 
-(when (and d (named (desktop-bars d) 'eww))
+(when (and d (named (desktop-all d) 'eww))
   (test-assert "Eww graphical editor"
     (string-contains (content vi "eww/eww.yuck") "(defvar cmd-editor \"alacritty -e vim\")"))
   (test-assert "Eww doesn't append Emacs flags"

@@ -59,6 +59,9 @@
     (append (skill-files ".qwen/skills" (agent-skills c desktop))
             (instructions-files ".qwen/QWEN.md" (agent-instructions c desktop)))))
 
+(define-method (skill-import (client <qwen-code>) name)
+  (string-append "@./skills/" name "/SKILL.md"))
+
 (define (server-entry s)
   (cons (mcp-server-name s)
         (append `((command . ,(mcp-server-command s)))

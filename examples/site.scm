@@ -6,4 +6,4 @@
 
 (define owner (user #:name "ada" #:desktop desk #:dots "dots"))
 
-(site #:machines (list (machine #:host "laptop" #:users (list owner))))
+(site (machine #:host "laptop" #:users (list owner)))

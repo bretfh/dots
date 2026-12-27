@@ -213,30 +213,31 @@
   '(("machine" "string" "host name; defaults to this machine")
     ("user" "string" "user name; defaults to the current user")))
 
+(define command-target
+  (cons '("generation" "string" "Optional Home store path from build, instead of machine and user")
+        where))
+
 (define tools
   `(("machines"
      "Every machine the config declares: host, class chain, users, which one this is."
      ,(props))
     ("desktop"
-     "A user's desktop on a machine: each role with its primary first and installed alternatives after, theme, profile traits and effects, MCP servers, skills, packages."
+     "A user's desktop on a machine: selected components for every session, shared theme, mode traits and effects, MCP servers, skills, packages."
      ,(apply props where))
     ("commands"
-     "Commands, bindings and availability by session. Inspection only."
-     ,(apply props where))
+     "Commands, bindings and availability by session in the checkout or a built Home."
+     ,(apply props command-target))
     ("plan-command"
-     "Validate a command and optional argument for a session without running it."
-     ,(required (apply props (append where '(("name" "string" "command name")
+     "Validate a command and optional argument without running it. Use generation to plan against a built Home."
+     ,(required (apply props (append command-target '(("name" "string" "command name")
                                             ("session" "string" "XDG session name")
                                             ("value" "string" "file or declared choice")))) "name"))
-    ("intents"
-     "List the selected user's operations by session in the checkout. Does not run them."
-     ,(apply props where))
     ("snapshot"
      "Read a built Home without evaluating the site. Omit name for its commands."
      ,(required (props '("generation" "string" "Home store path from build")
                        '("name" "string" "Optional topic to explain")) "generation"))
     ("explain"
-     "Trace a choice to its declaration, shortcuts, services and files, or look up a direct package owner, profile, class or question in the checkout."
+     "Trace a choice to its declaration, shortcuts, services and files, or look up a direct package owner, mode, class or question in the checkout."
      ,(required (apply props (append where '(("name" "string" "e.g. editor, emacs-pgtk, gaming, or ~/.config/niri/config.kdl")))) "name"))
     ("component"
      "One component (by name, e.g. niri, claude, or class, e.g. <niri>): class chain, which questions its classes answer, potential session-start and open-editor commands with selected methods, and the text of every file it generates for ~/.config, ~ and /etc."
@@ -246,7 +247,7 @@
                                  ("build" "boolean" "build generated files that are not plain text (default false)"))))
                 "name"))
     ("question"
-     "The generics a component answers, including session-start and open-editor. Without a name, every question with its default's docstring; with one, every class that answers it."
+     "Discover component, desktop, machine and user generics. Supply a name to inspect specializers and docstrings, including methods defined by the site."
      ,(props '("name" "string" "e.g. component-autostart")))
     ("build"
      "guix home build of the config as it is on disk. Returns the generation store path; nothing is applied. dry_run lists what would be built or downloaded."
@@ -267,7 +268,21 @@
 
 (define (call name args)
   (match name
-    ((or "machines" "desktop" "component" "question" "explain" "commands" "intents" "plan-command") (query name args))
+    ((or "machines" "desktop" "component" "question" "explain") (query name args))
+    ((or "commands" "plan-command")
+     (let ((generation (arg args "generation" #f)))
+       (cond ((not generation) (query name args))
+             ((or (arg args "machine" #f) (arg args "user" #f))
+              (values #t "generation already selects a machine and user"))
+             (else
+              (let ((index ((@ (dots tools commands) generation-index) generation)))
+                (values #f
+                        (scm->json-string
+                         (if (string=? name "commands")
+                             ((@ (dots tools commands) command-report) index)
+                             ((@ (dots tools commands) command-plan-report)
+                              index (arg args "name" #f) (arg args "value" #f)
+                              (arg args "session" #f))))))))))
     ("build" (build args))
     ("snapshot"
      (let ((index ((@ (dots tools commands) generation-index) (arg args "generation" #f)))

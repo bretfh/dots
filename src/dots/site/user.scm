@@ -1,16 +1,19 @@
 (define-module (dots site user)
   #:use-module (dots build resolution)
   #:use-module (oop goops)
+  #:use-module ((guix utils) #:select (strip-keyword-arguments))
   #:use-module (srfi srfi-1)
-  #:use-module ((gnu packages) #:select (specifications->packages))
+  #:use-module (dots package-groups)
+  #:re-export (package-group group-packages resolve-packages)
   #:use-module (gnu system shadow)
   #:use-module (gnu home)
   #:use-module (dots component shell base)
   #:use-module (dots component shell bash)
   #:use-module (dots component)
   #:use-module (dots component import)
-  #:use-module (dots desktop profile base)
+  #:use-module (dots desktop mode base)
   #:use-module (dots desktop)
+  #:use-module (dots desktop defaults)
   #:use-module (dots build desktop)
   #:use-module (gnu services)
   #:use-module (gnu home services)
@@ -21,7 +24,7 @@
             user-comment
             user-shell
             user-home-directory
-            user-packages user-package-groups package-group group-packages resolve-packages
+            user-packages user-package-groups
             user-services
             user-desktop user-components
             user-shells
@@ -31,6 +34,9 @@
 
 (define-class <user> ()
   (name #:init-keyword #:name #:getter user-name)
+  (groups #:init-keyword #:groups #:init-value '() #:getter groups)
+  (comment #:init-keyword #:comment #:init-value "" #:getter comment)
+  (shells #:init-keyword #:shells #:init-value (list bash) #:getter shells)
   (remaps #:init-keyword #:remaps #:init-value '() #:getter user-remaps)
   (agent-tools #:init-keyword #:agent-tools #:init-value #f #:getter user-agent-tools)
   (additions #:init-keyword #:additions #:init-value #f #:getter additions)
@@ -38,6 +44,7 @@
   (root #:init-keyword #:root #:init-value #f #:getter file-root)
   (programs #:init-keyword #:programs #:init-value #f #:getter programs)
   (config-files #:init-keyword #:config-files #:init-value '() #:getter user-config-files)
+  (package-groups #:init-keyword #:package-groups #:init-value '() #:getter declared-package-groups)
   (packages #:init-keyword #:packages #:init-value '() #:getter extra-packages)
   (services #:init-keyword #:services #:init-value '() #:getter extra-services))
 
@@ -46,26 +53,12 @@
 (define-generic user-comment)
 (define-generic user-shell)
 (define-generic user-home-directory)
-(define (resolve-packages packages)
-  "Resolve specifications and coalesce equivalent requests for the default output."
-  (delete-duplicates
-   (map (lambda (p)
-          (if (and (pair? p) (equal? (cdr p) '("out"))) (car p) p))
-        (append (remove string? packages)
-                (specifications->packages (filter string? packages))))))
-
-(define (package-group name packages)
-  "Keep the intent of independent package requests available for inspection."
-  (unless (and (symbol? name) (list? packages)) (error "invalid package group" name))
-  (cons name (resolve-packages packages)))
-
-(define (group-packages groups)
-  (delete-duplicates (append-map cdr groups)))
-
 (define-generic user-package-groups)
 (define-method (user-package-groups (u <user>) m)
-  "Group Home packages by the reason they were requested."
-  '())
+  "Combine the selected desktop's groups with this login's own choices."
+  (let ((home (resolve user-components u m)))
+    (append (if (desktop? home) (desktop-package-groups home) '())
+            (declared-package-groups u))))
 (define-generic user-packages)
 (define-generic user-services)
 (define-generic user-desktop)
@@ -80,10 +73,15 @@
   "users")
 (define-method (user-groups         (u <user>) m)
   "Return supplementary groups for the login account on M."
-  '())
+  (let ((home (resolve user-components u m)))
+    (delete-duplicates
+     (append (groups u)
+             (if home
+                 (append-map (lambda (c) (component-groups c u)) (desktop-all home))
+                 '())))))
 (define-method (user-comment        (u <user>) m)
   "Return the comment field for the login account."
-  "")
+  (comment u))
 (define-method (user-shell          (u <user>) m)
   "Return the executable used as the login shell."
   (shell-program (car (resolve user-shells u m))))
@@ -92,7 +90,7 @@
   (string-append "/home/" (user-name u)))
 (define-method (user-shells         (u <user>) m)
   "Return configured shells in preference order. The first supplies the login shell."
-  (list bash))
+  (shells u))
 
 (define (user->account u m)
   (user-account
@@ -113,11 +111,11 @@
 (define (with-assets d root)
   (and d (desktop (inherit d) (assets (or root (desktop-assets d))))))
 
-(define (user-additions applications agents models servers skills sources)
+(define (user-additions applications agents models servers skills instructions sources)
   (unless (every list? (list applications agents models servers skills))
     (error "expected lists of user components"))
-  (and (any pair? (list applications agents models servers skills))
-       (home-components applications agents models servers skills sources)))
+  (and (or instructions (any pair? (list applications agents models servers skills)))
+       (home-components applications agents models servers skills sources #:instructions instructions)))
 
 ;; Preserve the call site for inspection while retaining a first-class
 ;; procedure for apply and higher-order callers.
@@ -133,12 +131,18 @@
       (id (identifier? #'id) #'%user))))
 
 (define* (%user #:key (class <user>) name dots desktop (programs #f) (config-files '())
+               (groups '()) (comment "") (shells (list bash)) instructions
                (applications '()) (agents '()) (models '()) (mcp-servers '()) (skills '())
-               (packages '()) (services '()) (remaps '()) agent-tools source #:rest args)
+               (packages '()) (services '()) (remaps '()) agent-tools source #:allow-other-keys #:rest args)
   "Declare NAME. PROGRAMS pins imported directories. With a desktop and no
 explicit list, discover the same registered inputs as a files-only user."
   (check-keywords args)
   (unless (and (string? name) (not (string-null? name))) (error "user needs #:name"))
+  (unless (and (string? comment) (list? groups) (every string? groups)
+               (pair? shells) (list? shells))
+    (error "invalid user account options" name))
+  (when (is-a? desktop <session>)
+    (set! desktop (session-desktop desktop)))
   (when (and desktop (not (desktop? desktop))) (error "invalid desktop" desktop))
   (unless (or (not programs)
               (and (list? programs)
@@ -153,14 +157,18 @@ explicit list, discover the same registered inputs as a files-only user."
                              (string-append (or (site-root) (getcwd)) "/" dots))))))
     (unless (and (is-a? class <class>) (memq <user> (class-precedence-list class)))
       (error "expected <user> subclass" class))
-    (make class #:name name #:desktop desktop #:root root #:remaps remaps #:agent-tools agent-tools
-          #:additions (user-additions applications agents models mcp-servers skills
-                                    (if source
-                                        (map (lambda (x) (cons x source))
-                                             (append applications agents models mcp-servers skills))
-                                        '()))
-          #:programs programs #:config-files config-files
-          #:packages packages #:services services)))
+    ;; Forward ordinary init keywords, including slots defined by the site.
+    (let* ((init (strip-keyword-arguments
+                  '(#:class #:dots #:desktop #:applications #:agents #:models
+                    #:mcp-servers #:skills #:instructions #:source) args))
+           (sources (if source
+                        (map (lambda (x) (cons x source))
+                             (append applications agents models mcp-servers skills))
+                        '())))
+      (apply make-site-object class #:desktop desktop #:root root
+             #:additions (user-additions applications agents models mcp-servers
+                                        skills instructions sources)
+             init))))
 
 (define-generic user-dots)
 (define-method (user-dots (u <user>) m)
@@ -194,9 +202,10 @@ explicit list, discover the same registered inputs as a files-only user."
     (define (plan c)
       (let* ((name (component-name c))
              (active (find (lambda (other) (eq? name (component-name other))) selected)))
-        (when (and active (not (eq? active c)))
-          (error "use the same component instance for import and desktop" name))
-        (list name (if active '() (component-packages c)) (component-files root c))))
+        ;; An explicit import selects a program. Its configured instance owns the files.
+        (when (and active (not (eq? (component-implementation active) (component-implementation c))))
+          (error "conflicting implementations for import" name))
+        (list name (if active '() (component-packages c)) (component-files root (or active c)))))
     (validate-plans d (append (map plan imports)
                               (if (null? files) '() (list (list 'config '() files)))))))
 
@@ -215,7 +224,7 @@ explicit list, discover the same registered inputs as a files-only user."
      (cond (d (desktop-home-services d (resolve user-home-directory u m) #:extra-config files))
            ((pair? files) (list (service home-xdg-configuration-files-service-type files)))
            (else '()))
-     (profile-services d (user-remaps u))
+     (mode-services d (user-remaps u))
      (extra-services u))))
 
 (define-method (user-environment (u <user>) m)

@@ -74,9 +74,8 @@ Only init with --site can create a new site directory.
     (format (current-error-port) "~a~%" (component-description (cdr entry)))
     (format #f "(use-modules (dots))
 
-(site #:machines
-      (list (machine #:host ~s #:class <guest>
-                     #:applications (list ~s))))
+(site (machine #:host ~s #:class <guest>
+                     #:applications (list ~s)))
 " host (car entry))))
 
 (define (home-source root from login host desktop?)
@@ -115,7 +114,7 @@ Only init with --site can create a new site directory.
 (define owner
   (user #:name ~s~a~a))
 
-(site #:machines (list (machine #:host ~s #:users (list owner))))
+(site (machine #:host ~s #:users (list owner)))
 " login (if desktop? " #:desktop default-desktop" "")
        (if dir (format #f " #:dots ~s #:programs ~s"
                        source (cons 'list (map component-name programs))) "")
@@ -219,7 +218,7 @@ Only init with --site can create a new site directory.
   (define pin (assoc-ref opts "--root"))
   (when (and generation
              (or (> (length opts) 1) (null? command)
-                 (not (member (car command) '("commands" "intents" "explain" "describe" "why")))))
+                 (not (member (car command) '("commands" "explain" "describe" "why")))))
     (error "--generation takes one store path and an inspection command"))
   (when (and (or pin example? run? serial?) (not (equal? command '("build" "vm"))))
     (error "--root, --example, --run and --serial are for build vm"))
@@ -257,7 +256,7 @@ Only init with --site can create a new site directory.
     (("mcp")
      (apply execlp "guix" "guix" "repl" "--" (join framework "mcp/server.scm")
             framework "--site" root dirs))
-    (((or "explain" "describe" "why" "commands" "intents") . _)
+    (((or "explain" "describe" "why" "commands") . _)
      (if generation (run-dots (generation-index generation) command "home")
          (inspect root command)))
     ((or () ("help") ("--help")) (display usage) 0)

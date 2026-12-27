@@ -4,21 +4,38 @@
   #:use-module ((gnu packages guile) #:select (guile-json-4))
   #:use-module (gnu services)
   #:use-module (gnu home services)
+  #:use-module ((dots build resolution) #:select (with-resolution))
   #:use-module (dots component)
   #:use-module (dots desktop)
   #:use-module (dots site services crash)
   #:export (agent-tool-services))
 
+(define (session-value d value)
+  "Compile the session choices into the installed program. Resolve the
+display here at invocation, since Home is shared by all of its logins."
+  (let ((choices (map (lambda (s)
+                        (cons (string-downcase (component-xdg-name s))
+                              (value (desktop-for-session d s))))
+                      (desktop-compositors d))))
+    #~(let ((ids (string-split (string-downcase (or (getenv "XDG_CURRENT_DESKTOP") "")) #\:)))
+        (let loop ((rest '#$choices))
+          (cond ((null? rest) #$(value d))
+                ((member (caar rest) ids) (cdar rest))
+                (else (loop (cdr rest))))))))
+
 (define (usage-entries d)
-  (filter-map (lambda (a)
-                (let ((reader (component-usage a d)))
-                  (and reader
-                       #~(list #$(symbol->string (component-name a))
-                               #$(eq? a (desktop-agent d))
-                               #$(let ((exec (desktop-terminal-exec d)))
-                                   (and exec (string-append exec " " (component-launch a))))
-                               #$reader))))
-              (desktop-agents d)))
+  (filter-map
+   (lambda (a)
+     (define (launch view)
+       (and=> (desktop-terminal-exec view)
+              (lambda (exec) (string-append exec " " (component-launch a)))))
+     (let ((reader (component-usage a d)))
+       (and reader
+            #~(list #$(symbol->string (component-name a))
+                    #$(session-value d (lambda (view) (eq? a (desktop-agent view))))
+                    #$(session-value d launch)
+                    #$reader))))
+   (desktop-agents d)))
 
 (define (agents-program d)
   (program-file
@@ -80,11 +97,17 @@
                               results))))))))))
 
 (define (agent-tool-services d)
-  (if (null? (desktop-agents d))
-      '()
-      (list (simple-service 'dots-agent-tools home-files-service-type
-                            `((".local/bin/dots-agents" ,(agents-program d))
-                              ,@(let ((ask (desktop-ask-command d)))
-                                  (if ask
-                                      `((".local/bin/dots-crash" ,(crash-program ask)))
-                                      '())))))))
+  ;; A method may construct the selected agent. Collect the clients and
+  ;; compile their login choices in the same evaluation, even at the REPL.
+  (with-resolution
+    (if (null? (desktop-agents d))
+        '()
+        (list (simple-service 'dots-agent-tools home-files-service-type
+                              `((".local/bin/dots-agents" ,(agents-program d))
+                                ,@(let ((ask (and (any (lambda (s)
+                                                          (desktop-ask-command (desktop-for-session d s)))
+                                                        (desktop-compositors d))
+                                                   (session-value d desktop-ask-command))))
+                                    (if ask
+                                        `((".local/bin/dots-crash" ,(crash-program ask)))
+                                        '()))))))))

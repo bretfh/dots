@@ -32,7 +32,7 @@
   (listener (c) (list (listen-address c) (listen-port c)))
   (system-dependencies (c)
     (list dbus-root-service-type elogind-service-type polkit-service-type
-          containerd-service-type docker-service-type))
+          containerd-service-type docker-service-type oci-service-type))
   (system-services (c m)
     (let* ((state (state-path c))
            (binding (string-append (listen-address c) ":" (number->string (listen-port c))))
@@ -51,7 +51,8 @@
                                              ",target=/media,readonly")))
              (volumes (list (cons (string-append state "/config") "/config")
                             (cons (string-append state "/cache") "/cache"))))))
-      (list (service oci-service-type (oci-configuration (containers (list container))))))))
+      (list (simple-service 'jellyfin oci-service-type
+                            (oci-extension (containers (list container))))))))
 
 (define* (jellyfin #:key library (image %jellyfin-image) (access '())
                    (listen (if (null? access) "127.0.0.1" "0.0.0.0")) (port 8096)

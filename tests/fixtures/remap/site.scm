@@ -8,4 +8,4 @@
 
 (define guest (user #:name "guest" #:remaps (list keys)))
 
-(site #:machines (list (machine #:host "demo" #:class <guest> #:users (list guest))))
+(site (machine #:host "demo" #:class <guest> #:users (list guest)))

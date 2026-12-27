@@ -1,4 +1,5 @@
 (define-module (dots component agent base)
+  #:use-module (oop goops)
   #:use-module (guix records)
   #:use-module (guix gexp)
   #:use-module (srfi srfi-1)
@@ -8,7 +9,7 @@
             mcp-server-approved mcp-server-readable
             mcp-server-startup-timeout mcp-server-tool-timeout
             skill skill? skill-name skill-directory
-            validate-resources skill-files instructions-files json-file))
+            validate-resources skill-import skill-files instructions-files json-file))
 
 (define-record-type* <mcp-server> mcp-server make-mcp-server
   mcp-server?
@@ -34,6 +35,10 @@
                   (error "invalid resource name" kind n))) names)
     (unless (= (length names) (length (delete-duplicates names)))
       (error "duplicate resource" kind names))))
+
+(define-method (skill-import client name)
+  "Return the client's instruction to include a skill at startup, if supported."
+  #f)
 
 (define (skill-files dir skills)
   (map (lambda (s)

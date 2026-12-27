@@ -53,7 +53,7 @@
     (string-append "alacritty/" name ".toml")))
 
 (define-component alacritty <terminal>
-  (description (c) "Alacritty runs terminal commands with -e. Each named instance has a separate TOML file.")
+  (description (c) "Alacritty uses the shared theme and runs commands with -e. Each named instance has its own TOML file.")
   (launch (c)
     (if (eq? (component-name c) 'alacritty) "alacritty"
         (string-append "alacritty --config-file ~/.config/" (terminal-file c))))

@@ -35,6 +35,9 @@
 
 (define-component waybar <bar>
   #:slots ((layout #:init-keyword #:layout #:init-value #f #:getter waybar-layout))
+  ;; SIGUSR2 asks Waybar to re-read its stylesheet after a live theme switch.
+  (packages (c) (cons "procps" (next-method)))
+  (retint (c desktop) "pkill -USR2 -u \"$(id -u)\" -x waybar")
   (description (c)
     (if (waybar-layout c)
         (string-append "Waybar reads its layout from " (waybar-layout c) ".")

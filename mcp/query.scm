@@ -5,17 +5,14 @@
     (match tool
       ("machines" (machines-report machines))
       ("desktop" (desktop-report machines (arg "machine") (arg "user")))
-      ((or "explain" "commands" "intents" "plan-command")
+      ((or "explain" "commands" "plan-command")
        (let* ((m (pick-machine machines (arg "machine")))
               (u (and (or (arg "user") (pair? (machine-users m))) (pick-user m (arg "user"))))
               (index (if u (explanation-index u m) (machine-index m))))
          (match tool
            ("plan-command"
-            (match (command-plan index (arg "name") (arg "value") (arg "session"))
-              ((? string? reason) (error reason))
-              ((entry . value) `((entry . ,entry) (argument . ,value)))))
+            (command-plan-report index (arg "name") (arg "value") (arg "session")))
            ("commands" (command-report index))
-           ("intents" (intent-report index))
            (_ (explain-report index (arg "name"))))))
       ("component" (component-report machines (arg "machine") (arg "user")
                                      (arg "name") (arg "build")))

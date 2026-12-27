@@ -15,9 +15,11 @@
                           "syntax" "pack" "indent" "compiler"))))
   (commands (c d)
     (let ((terminal (desktop-external d 'terminal)))
-      (list (editor-intent c d #:unavailable "Vim needs a terminal."
-                           #:requires (list (if terminal (symbol->string (component-name terminal))
-                                                "terminal"))))))
+      (list (editor-command c d #:unavailable "Vim needs a terminal."
+                           #:requires (if (desktop-session d)
+                                         (list (if terminal (symbol->string (component-name terminal))
+                                                   "terminal"))
+                                         '())))))
   (description (c) "Vim opens in the selected terminal. The site can supply a vimrc and plugins."))
 
 (define-method (open-editor (editor <vim>) terminal)

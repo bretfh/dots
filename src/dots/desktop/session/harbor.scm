@@ -16,6 +16,8 @@
   #:use-module (dots desktop theme base)
   #:use-module (dots config ini)
   #:use-module ((dots desktop notifier mako) #:select (<mako>))
+  #:use-module ((dots desktop theme harbor) #:select ((harbor . harbor-theme)))
+  #:re-export (harbor-theme)
   #:export (<harbor> harbor <harbor-bar> harbor-bar home-harbor-service-type))
 
 (define (harbor-binary)
@@ -53,15 +55,15 @@
 (define-component harbor-bar <bar>
   (description (c) "The standalone Harbor panel runs under another compositor.")
   (uses (c d)
-    (list (list 'terminal "Terminal button" (and=> (desktop-external d 'terminal) component-launch))
-          (list 'picker "Applications button" (and=> (desktop-external d 'picker) component-launch))
-          (list 'editor "Editor button" (desktop-editor-launch d))))
+    (list (list 'terminal "Terminal button" (and=> (desktop-external d 'terminal) component-launch) 'open-terminal)
+          (list 'picker "Applications button" (desktop-picker-launch d) 'pick-application)
+          (list 'editor "Editor button" (desktop-editor-launch d) 'open-editor)))
   (packages (c) '())
   (launch (c) "harbor")
   (install-services (c desktop) (list (service home-harbor-service-type)))
   (config-files (c desktop)
     `(,@%harbor-live-files
-      ("harbor/commands.lisp" ,(bar-commands (component-uses c desktop)))))
+      ("harbor/commands.lisp" ,(bar-commands (bar-actions c desktop)))))
   (layers (c)
     '(("harbor" (layer . "top") (radius . 12) (blur? . #t)))))
 
@@ -358,8 +360,8 @@ button.destructive-action {
   (description (c) "Harbor supplies its own panel, picker, wallpaper, idle handling and lock screen.")
   (provides (c) '(bar picker wallpaper lock idler))
   (uses (c d)
-    (list (list 'terminal "Session terminal" (and=> (desktop-external d 'terminal) component-launch))
-          (list 'agent "s-a" (desktop-agent-command d))))
+    (list (list 'terminal "Session terminal" (and=> (desktop-external d 'terminal) component-launch) 'open-terminal)
+          (list 'agent "s-a" (desktop-agent-command d) 'open-agent)))
   (launch (c) "harbor-session")
   (xdg-name (c) "Harbor")
   (pam (c) '("harbor"))
@@ -368,7 +370,7 @@ button.destructive-action {
           "xorg-server-xwayland"))
   (session (c desktop) harbor-login)
   (install-services (c d)
-    (if (any (lambda (bar) (is-a? bar <harbor-bar>)) (desktop-bars d))
+    (if (any (lambda (bar) (is-a? bar <harbor-bar>)) (desktop-all d))
         '()
         (list (service home-harbor-service-type))))
   ;; Harbor rewrites this optional accent at runtime. GTK can start before
@@ -389,24 +391,28 @@ button.destructive-action {
   (gtk-css (c) %harbor-gtk-css)
   (gtk-import (c) "harbor-accent.css")
   (gtk-settings (c) '((gtk-decoration-layout . "close,minimize,maximize:")))
-  (config-files (c desktop)
-    `(("harbor/autostart"
-       ,(plain-file "harbor-autostart"
-                    (string-concatenate
-                     (map (lambda (line) (string-append line " &\n"))
-                          (harbor-autostarts c desktop)))))
-      ,@(if (any (lambda (bar) (is-a? bar <harbor-bar>)) (desktop-bars desktop))
-            '()
-            %harbor-live-files)
-      ("harbor/session.lisp"
-       ,(plain-file "harbor-session.lisp" (harbor-init (component-uses c desktop))))
-      ("harbor/environment"
-       ,(plain-file "harbor-environment" (harbor-environment desktop)))
-      ,@(if (is-a? (desktop-notifier desktop) <mako>)
-            (list (list "harbor/mako" (plain-file "harbor-mako" (harbor-mako desktop))))
-            '())
-      ("xdg-desktop-portal/harbor-portals.conf"
-       ,(plain-file "harbor-portals.conf" %harbor-portals)))))
+  (config-files (c d)
+    (let ((desktop (desktop-for-session d c)))
+      `(("harbor/autostart"
+         ,(plain-file "harbor-autostart"
+                      (string-concatenate
+                       (map (lambda (line) (string-append line " &\n"))
+                            (harbor-autostarts c desktop)))))
+        ,@(if (any (lambda (bar) (is-a? bar <harbor-bar>)) (desktop-all desktop))
+              '()
+              (let ((actions (component-uses harbor-bar desktop)))
+                (if (any third actions)
+                    (cons (list "harbor/commands.lisp" (bar-commands actions)) %harbor-live-files)
+                    %harbor-live-files)))
+        ("harbor/session.lisp"
+         ,(plain-file "harbor-session.lisp" (harbor-init (component-uses c desktop))))
+        ("harbor/environment"
+         ,(plain-file "harbor-environment" (harbor-environment desktop)))
+        ,@(if (is-a? (desktop-notifier desktop) <mako>)
+              (list (list "harbor/mako" (plain-file "harbor-mako" (harbor-mako desktop))))
+              '())
+        ("xdg-desktop-portal/harbor-portals.conf"
+         ,(plain-file "harbor-portals.conf" %harbor-portals))))))
 
 (define-method (session-start (s <harbor>) (c <mako>) d)
   "Place notifications below Harbor's panel."

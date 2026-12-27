@@ -40,7 +40,7 @@
    (desktop-compositors d)))
 
 (define (login-package pkg session)
-  "Preserve PKG's native programs and prefix its Wayland login entries."
+  "Preserve PKG's native programs and prefix its X11 or Wayland login entries."
   (let ((rel (file-name session)))
     (package
       (inherit pkg)
@@ -60,10 +60,12 @@
                       (lambda (n)
                         (symlink (string-append from "/" n) (string-append to "/" n)))
                       (scandir from (lambda (n) (not (member n (list "." ".." skip))))))))
-                 (let ((start (string-append #$output "/dots-session"))
-                       (dir "/share/wayland-sessions"))
+                 (let* ((start (string-append #$output "/dots-session"))
+                       (kind (if (file-exists? (string-append #$pkg "/share/wayland-sessions"))
+                                 "wayland-sessions" "xsessions"))
+                       (dir (string-append "/share/" kind)))
                    (link-others "" "share")
-                   (link-others "/share" "wayland-sessions")
+                   (link-others "/share" kind)
                    (copy-recursively (string-append #$pkg dir) (string-append #$output dir))
                    (call-with-output-file start
                      (lambda (port)

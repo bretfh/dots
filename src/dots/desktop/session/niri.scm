@@ -28,7 +28,7 @@
 ;;; so these keys can never disagree with the rest of the session.
 (define (launch-bindings session desktop)
   (filter-map (match-lambda
-                ((_ chord command) (and command (keybind #:key chord #:run command))))
+                ((_ chord command . _) (and command (keybind #:key chord #:run command))))
               (component-uses session desktop)))
 
 ;;; Reloading the session means telling every program that can reload to do so.
@@ -96,10 +96,14 @@
    (iota 10 1)))
 
 (define (niri-bindings desktop)
-  (append (launch-bindings (desktop-compositor desktop) desktop)
-          (list (reload-binding desktop))
-          %niri-base-bindings
-          (numbered-workspace-bindings)))
+  ;; Site bindings precede Niri's built-in actions, including workspace
+  ;; keys. Niri rejects a config with two entries for the same chord.
+  (delete-duplicates
+   (append (launch-bindings (desktop-compositor desktop) desktop)
+           (list (reload-binding desktop))
+           %niri-base-bindings
+           (numbered-workspace-bindings))
+   (lambda (a b) (string-ci=? (car a) (car b)))))
 
 ;;; What the session spawns at login. Every entry comes from a component that
 ;;; said it autostarts, so this list never names a program: swap the bar and
@@ -199,15 +203,19 @@ WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=~a"
 (define-component niri <compositor>
   (description (c) "Niri generates its key bindings and startup commands from the selected roles.")
   ;; Guix ships the login entry in the compositor package itself.
+  (commands (c d)
+    (append (session-utilities "niri msg action screenshot") (next-method)))
   (session (c d) (specification->package "niri"))
-  (packages (c) '("niri" "brightnessctl" "xwayland-satellite"))
+  (packages (c) '("niri" "brightnessctl" "xwayland-satellite" "wl-clipboard" "playerctl"))
   (bindings (c d)
     (map (lambda (node) (list (car node) (kdl (list (last node)))))
          (niri-bindings d)))
   (uses (c d)
-    (append (desktop-actions d)
-            (list (list 'wallpaper "Mod+W" (and=> (desktop-external d 'wallpaper) component-launch))
-                  (list 'agent "Mod+A" (desktop-agent-command d)))))
+    (delete-duplicates
+     (append (desktop-actions d)
+             (list (list 'wallpaper "Mod+W" (and=> (desktop-external d 'wallpaper) component-launch))
+                   (list 'agent "Mod+A" (desktop-agent-command d) 'open-agent)))
+     (lambda (a b) (string-ci=? (second a) (second b)))))
   (launch (c) "niri --session")
   (reload (c) "niri msg action load-config-file")
   (quit (c) "niri msg action quit")

@@ -35,4 +35,4 @@ Run `dots-home run show-clock` to print the local time.
                   #:command "date \"$(cat ~/.config/clock/format)\""))))
 
 (define guest (user #:name "guest" #:applications (list clock-service)))
-(site #:machines (list (machine #:host "demo" #:users (list guest))))
+(site (machine #:host "demo" #:users (list guest)))

@@ -5,6 +5,7 @@
   #:use-module (dots packages sysutils dots-cli)
   #:use-module (dots tools activity)
   #:use-module ((dots component shell base) #:select (shell-word))
+  #:use-module ((dots site machine) #:select (machine-host-name))
   #:use-module (dots desktop)
   #:use-module (dots component agent base)
   #:use-module (dots component agent skills)
@@ -50,9 +51,9 @@ Capture the site directory while loading site.scm, before selecting a machine."
   (unless root (error "site-tools needs a site directory"))
   (lambda (base machine)
     (unless (and base (pair? (desktop-agents base)))
-      (error "site-tools requires at least one agent"))
+      (error "site-tools requires an agent on this machine" (machine-host-name machine)))
     (with-site-tools
-     (extend-home base #:applications (cons site-cli (desktop-applications base)))
+     base
      #:root root #:machines (list machine) #:notes notes #:skills skills #:servers servers)))
 
 (define (combine-instructions site generated)
@@ -74,6 +75,7 @@ Capture the site directory while loading site.scm, before selecting a machine."
   (let ((framework (framework-root)))
     (extend-home
      d
+     #:applications (cons site-cli (desktop-applications d))
      #:skills (cons (dots-skill machines #:notes (and notes (local-file notes)))
                     (append skills (declared-skills d)))
      #:instructions
@@ -83,7 +85,8 @@ Capture the site directory while loading site.scm, before selecting a machine."
           (agent-instructions client d)
           (and (member "dots" (map skill-name selected))
                (member "dots" (map mcp-server-name (agent-servers client home)))
-               (dots-instructions root #:framework framework #:skills selected)))))
+               (dots-instructions root #:framework framework #:skills selected
+                                  #:include (skill-import client "dots"))))))
      #:servers (append (declared-servers d)
                        (list (dots-server framework #:site root
                                           #:load-dirs (site-load-dirs)))

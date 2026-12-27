@@ -1,0 +1,34 @@
+(defwidget net-menu []
+  (box :class "netmenu" :orientation "v" :space-evenly false
+    (box :class "nm-card nm-head" :orientation "h" :space-evenly false :valign "center"
+      (label :class "nm-head-ico" :text "")
+      (box :orientation "v" :valign "center" :hexpand true :space-evenly false
+        (label :class "nm-title" :halign "start" :text "Network")
+        (label :class {sys.net != "" ? "nm-sub on" : "nm-sub off"} :halign "start"
+               :text {sys.net != "" ? sys.net : "Disconnected"})))
+    (box :class "nm-card nm-list-card" :orientation "v" :space-evenly false
+      (scroll :vscroll true :class "nm-scroll"
+        (box :orientation "v" :space-evenly false
+          (for n in netlist
+            (wifi-row :ssid {n.ssid} :in_use {n.in_use} :secure {n.secure} :sig {n.sig}
+                      :selected {n.id == netsel}
+                      :cmd "eww update netsel='${n.id}'"))))
+      (box :class "nm-actions" :orientation "h" :halign "center" :space-evenly false :spacing 8
+        (for n in netlist
+          (box :visible {n.id == netsel} :spacing 8
+            (act-btn :label {n.in_use ? "Disconnect" : "Connect"} :style "go"
+                     :cmd "bb ~/.config/eww/broker.bb ${n.in_use ? 'disconnect' : 'connect'} ${n.id}")
+            (act-btn :label "Forget" :style "no"
+                     :cmd "bb ~/.config/eww/broker.bb forget ${n.id}")))))))
+
+(defwidget wifi-row [ssid in_use secure sig selected cmd]
+  (button :class {in_use ? "nm-row active" : selected ? "nm-row sel" : "nm-row"}
+    :onclick cmd
+    (box :orientation "h" :space-evenly false :spacing 10 :valign "center"
+      (label :class {sig == "hi" ? "nm-sig hi" : sig == "mid" ? "nm-sig mid" : "nm-sig lo"} :text "")
+      (label :class {in_use ? "nm-name active" : "nm-name"} :halign "start" :hexpand true :limit-width 20 :text ssid)
+      (label :class "nm-lock" :text {secure ? "" : ""})
+      (label :class "nm-check" :text {in_use ? "" : ""}))))
+
+(defwidget act-btn [label style cmd]
+  (button :class {style == "go" ? "nm-btn go" : style == "no" ? "nm-btn no" : "nm-btn"} :onclick cmd label))

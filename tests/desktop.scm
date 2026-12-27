@@ -8,20 +8,21 @@
              (dots desktop terminal alacritty) (dots desktop terminal wezterm)
              (dots desktop editor vim) (dots desktop editor emacs)
              (dots desktop notifier mako)
-             ((dots) #:select (default-desktop user waybar profile)))
+             ((dots) #:select (default-desktop user waybar mode)))
 
 (define-desktop fixture
   (inherit default-desktop)
   (session niri sway)
-  (editor (make <emacs> #:daemon? #t) vim)
-  (profiles (list (profile (name 'gaming) (traits '(quiet))))))
+  (editor (make <emacs> #:daemon? #t))
+  (applications (list vim))
+  (modes (list (mode (name 'gaming) (traits '(quiet))))))
 
 (define assets (string-append (framework-root) "/examples/dots"))
 (define owner (user #:name "ada" #:desktop fixture #:dots assets))
 (define machine ((@ (dots) machine) #:host "laptop" #:users (list owner)))
 (define machines (list machine))
 (define d (user-desktop owner machine))
-(define vi (desktop (inherit d) (editors (list vim emacs))))
+(define vi (desktop (inherit d) (editors (list vim)) (applications (list emacs))))
 (define (files d) (desktop-config-files d))
 (define (content d path)
   (plain-file-content (cadr (assoc path (files d)))))
@@ -35,7 +36,7 @@
 
 (define-desktop swapped
   (inherit d)
-  (editor vim emacs))
+  (editor vim) (applications (list emacs)))
 
 (test-equal "short role form" (desktop-editors vi) (desktop-editors swapped))
 (test-equal "explicitly clear an inherited role" '()
@@ -63,14 +64,14 @@
 (define (field name key) (assq-ref (car (matches name)) key))
 (test-equal "primary editor" "emacs" (field "editor" 'selected))
 (test-equal "key to role" "editor" (field "Mod+E" 'opens))
-(test-equal "key to command" "spawn-sh \"emacsclient -c -n\"" (field "Mod+E" 'action))
+(test-equal "key to command" "spawn-sh \"sh ~/.config/dots/emacs/emacsclient -c -n\"" (field "Mod+E" 'action))
 (test-equal "workspace shortcut" "focus-workspace 10" (field "Mod+0" 'action))
 (test-assert "portable help cards"
   (let ((cards (help-cards index)))
     (and (equal? cards (call-with-input-string (object->string cards) read))
          (member "emacs" (third (assoc "editor" cards))))))
-(test-equal "shell command" "emacsclient -t" (field "editor" 'command))
-(test-equal "window command" (desktop-editor-launch d) (field "editor" 'launch))
+(test-equal "shell command" "sh ~/.config/dots/emacs/emacsclient -t" (field "editor" 'command))
+(test-equal "window command" (desktop-editor-launch d) (assq-ref (vector-ref (field "editor" 'launches) 0) 'launch))
 (test-equal "shortcut and explanation agree" "Mod+E"
   (assq-ref (find (lambda (a) (equal? "niri" (assq-ref a 'program)))
                   (vector->list (field "editor" 'uses))) 'location))
@@ -81,7 +82,7 @@
 (test-equal "alternative has no shortcuts" #() (field "vim" 'uses))
 (test-equal "generated file" "niri" (field "~/.config/niri/config.kdl" 'name))
 (test-equal "absolute config ownership" "emacs" (field "/home/ada/.config/emacs/init.el" 'name))
-(test-assert "profile effect" (member "quiet/mako" (vector->list (field "gaming" 'effects))))
+(test-assert "mode effect" (member "quiet/mako" (vector->list (field "gaming" 'effects))))
 (test-assert "class methods"
   (member "machine-kernel" (vector->list (field "<machine>" 'methods))))
 (test-assert "question help" (string? (field "component-uses" 'doc)))
@@ -94,7 +95,7 @@
          machines))
 
 (test-equal "terminal editor" "vim" (assoc-ref (desktop-environment vi) "EDITOR"))
-(test-equal "Emacs graphical frame" "emacsclient -c -n" (desktop-editor-launch d))
+(test-equal "Emacs graphical frame" "sh ~/.config/dots/emacs/emacsclient -c -n" (desktop-editor-launch d))
 (test-equal "Vim via Alacritty" "alacritty -e vim" (desktop-editor-launch vi))
 (test-equal "Vim via WezTerm" "wezterm start -- vim" (open-editor vim wezterm))
 (test-assert "no bare Vim" (not (open-editor vim #f)))
@@ -126,8 +127,8 @@
 (test-assert "rendered reference" (string-contains (reference-markdown machines)
                                                    "primary | alternatives"))
 (test-equal "MCP explains editor dispatch" #("<vim>" "<terminal>")
-  (assq-ref (assq-ref (component-report machines "laptop" "ada" "vim" #f)
-                      'open-editor) 'on))
+  (assq-ref (vector-ref (assq-ref (component-report machines "laptop" "ada" "vim" #f)
+                      'open-editor) 0) 'on))
 
 (for-each
  (lambda (m)

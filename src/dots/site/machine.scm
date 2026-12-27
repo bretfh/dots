@@ -6,8 +6,7 @@
   #:use-module (gnu system nss)
   #:use-module (gnu system shadow)
   #:use-module (gnu system pam)
-  #:use-module (gnu home)
-  #:use-module ((gnu home services shepherd) #:select (home-shepherd-service-type))
+  #:use-module ((guix utils) #:select (strip-keyword-arguments))
   #:use-module (gnu packages linux)
   #:use-module (gnu system linux-initrd)
   #:use-module ((dots site input) #:prefix in:)
@@ -15,7 +14,7 @@
   #:use-module (dots site user)
   #:use-module (dots desktop)
   #:use-module (dots desktop login)
-  #:use-module (dots desktop profile base)
+  #:use-module (dots desktop mode base)
   #:use-module (gnu services)
   #:use-module (gnu services base)
   #:use-module (gnu services desktop)
@@ -23,13 +22,13 @@
   #:use-module (gnu machine ssh)
   #:use-module (guix gexp)
   #:use-module (dots component)
-  #:export (machine machine-applications home-only? system-base guest-system workstation-system hardened machine-input-policy define-machine <machine> <workstation> <nonguix-workstation> <guest> with-nonguix-substitutes
+  #:export (machine machine-applications home-only? define-machine <machine> <workstation> <nonguix-workstation> <guest> with-nonguix-substitutes
             machine-host-name
             machine-locale machine-timezone machine-keyboard
             machine-kernel machine-initrd machine-firmware machine-bootloader
             machine-file-systems machine-swap-devices
             machine-users machine-groups system-groups
-            machine-packages machine-services machine-session-packages collect-session-packages
+            machine-packages machine-services machine-base-services machine-session-packages collect-session-packages
             machine-package-groups machine-desktop-services
             machine-name-service-switch
             machine-kernel-arguments
@@ -43,7 +42,20 @@
 (define-class <machine> ()
   (host #:init-keyword #:host #:init-value #f #:getter declared-host)
   (users #:init-keyword #:users #:init-value '() #:getter declared-users)
-  (system #:init-keyword #:system #:init-value #f #:getter system-base)
+  (locale #:init-keyword #:locale #:init-value "en_US.utf8" #:getter declared-locale)
+  (timezone #:init-keyword #:timezone #:init-value "Etc/UTC" #:getter declared-timezone)
+  (keyboard #:init-keyword #:keyboard #:init-value in:%default-keyboard #:getter declared-keyboard)
+  (kernel #:init-keyword #:kernel #:init-value #f #:getter declared-kernel)
+  (initrd #:init-keyword #:initrd #:init-value #f #:getter declared-initrd)
+  (firmware #:init-keyword #:firmware #:init-value #f #:getter declared-firmware)
+  (bootloader #:init-keyword #:bootloader #:init-value #f #:getter declared-bootloader)
+  (file-systems #:init-keyword #:file-systems #:init-value #f #:getter declared-file-systems)
+  (swap-devices #:init-keyword #:swap-devices #:init-value '() #:getter declared-swap-devices)
+  (name-service-switch #:init-keyword #:name-service-switch #:init-value %mdns-host-lookup-nss #:getter declared-name-service-switch)
+  (kernel-arguments #:init-keyword #:kernel-arguments #:init-value '() #:getter declared-kernel-arguments)
+  (firewall #:init-keyword #:firewall #:init-value '() #:getter declared-firewall)
+  (base-services #:init-keyword #:base-services #:init-value #f #:getter declared-base-services)
+  (package-groups #:init-keyword #:package-groups #:init-value '() #:getter declared-package-groups)
   (packages #:init-keyword #:packages #:init-value '() #:getter extra-packages)
   (services #:init-keyword #:services #:init-value '() #:getter extra-services)
   (applications #:init-keyword #:applications #:init-value '() #:getter machine-applications)
@@ -56,25 +68,21 @@
 
 (define (home-only? m)
   "A site may define a Home before choosing an OS or a hardware class."
-  (not (or (system-base m) (machine-bootloader m))))
+  (not (resolve machine-bootloader m)))
 
 ;; For hosts with their own GOOPS methods, bind the instance and its class
 ;; together. The superclass supplies the shared policy and user membership.
 (define-syntax define-machine
   (lambda (stx)
     (syntax-case stx ()
-      ((_ name parent)
-       #'(define-machine name parent #:address #f))
-      ((_ name parent #:address address)
+      ((_ name parent arg ...)
        (identifier? #'name)
        (let ((id (syntax->datum #'name)))
          (with-syntax ((class (datum->syntax #'name (symbol-append '< id '>)))
                        (host (symbol->string id)))
            #'(begin
                (define-class class (parent))
-               (define-method (machine-host-name (m class)) host)
-               (define name (make class #:address address)))))))))
-
+               (define name (machine #:class class #:host host arg ...)))))))))
 
 (define-generic machine-locale)
 (define-generic machine-timezone)
@@ -83,16 +91,17 @@
 (define-generic machine-initrd)
 (define-generic machine-firmware)
 (define-generic machine-bootloader)
-(define-method (machine-bootloader (m <machine>))
-  "Choose the bootloader configuration when creating an OS."
-  (and (system-base m) (operating-system-bootloader (system-base m))))
 (define-generic machine-file-systems)
 (define-generic machine-swap-devices)
+(define-generic machine-name-service-switch)
+(define-generic machine-kernel-arguments)
+(define-generic machine-firewall)
+(define-generic machine-base-services)
 (define-generic machine-users)
 (define-generic machine-package-groups)
 (define-method (machine-package-groups (m <machine>))
   "Group System packages by the reason they were requested."
-  '())
+  (declared-package-groups m))
 (define-generic machine-packages)
 
 (define-generic machine-session-packages)
@@ -122,36 +131,48 @@
          (delete-duplicates (map car entries)))))
 
 (define-generic machine-services)
-(define-generic machine-name-service-switch)
-(define-generic machine-kernel-arguments)
 (define-generic machine-groups)
 (define-generic machine-ssh)
-(define-generic machine-firewall)
 
 (define-method (machine-locale (m <machine>))
-  "Select the system locale when constructing a new OS."
-  (if (system-base m) (operating-system-locale (system-base m)) "en_US.utf8"))
+  "Select the System locale."
+  (declared-locale m))
 (define-method (machine-timezone (m <machine>))
-  "Choose a timezone when constructing a new OS. An inherited OS keeps its own timezone."
-  (if (system-base m) (operating-system-timezone (system-base m)) "Etc/UTC"))
-(define-method (machine-keyboard      (m <machine>))
+  "Choose the System time zone."
+  (declared-timezone m))
+(define-method (machine-keyboard (m <machine>))
   "Return the keyboard layout for the console and bootloader."
-  in:%default-keyboard)
+  (declared-keyboard m))
 (define-method (machine-kernel (m <machine>))
-  "Return the kernel package for a new OS."
-  (if (system-base m) (operating-system-kernel (system-base m)) linux-libre))
-(define-method (machine-initrd        (m <machine>))
+  "Select the kernel package."
+  (or (declared-kernel m) linux-libre))
+(define-method (machine-initrd (m <machine>))
   "Choose the procedure that builds the initial RAM disk."
-  base-initrd)
-(define-method (machine-firmware      (m <machine>))
-  "Return firmware packages needed to boot a new OS."
-  %base-firmware)
-(define-method (machine-file-systems  (m <machine>))
-  "Return file-system records to mount on a newly constructed OS."
-  '())
-(define-method (machine-swap-devices  (m <machine>))
-  "Return swap devices for a new OS."
-  '())
+  (or (declared-initrd m) base-initrd))
+(define-method (machine-firmware (m <machine>))
+  "Return firmware packages needed at boot."
+  (or (declared-firmware m) %base-firmware))
+(define-method (machine-bootloader (m <machine>))
+  "Choose a bootloader or return #f for a Home-only machine."
+  (declared-bootloader m))
+(define-method (machine-file-systems (m <machine>))
+  "Return mounts in addition to the Guix base file systems."
+  (or (declared-file-systems m) '()))
+(define-method (machine-swap-devices (m <machine>))
+  "Return swap devices."
+  (declared-swap-devices m))
+(define-method (machine-name-service-switch (m <machine>))
+  "Choose how the System resolves host and account names."
+  (declared-name-service-switch m))
+(define-method (machine-kernel-arguments (m <machine>))
+  "Return additional kernel arguments."
+  (declared-kernel-arguments m))
+(define-method (machine-firewall (m <machine>))
+  "Return explicit exceptions to the input policy."
+  (declared-firewall m))
+(define-method (machine-base-services (m <machine>))
+  "Choose the Guix service set that site services extend."
+  (or (declared-base-services m) (if (home-only? m) '() %base-services)))
 (define-method (machine-users (m <machine>))
   "Return the accounts declared on this machine."
   (declared-users m))
@@ -206,62 +227,40 @@
    apps)
   (reverse endpoints))
 
-(define (needs-user-shepherd? u m)
-  "Check for an explicit Home Shepherd or a service that extends it."
-  (any (lambda (s)
-         (let ((type (service-kind s)))
-           (or (eq? type home-shepherd-service-type)
-               (any (lambda (ext)
-                      (eq? (service-extension-target ext) home-shepherd-service-type))
-                    (service-type-extensions type)))))
-       (resolve user-services u m)))
-
 (define (application-services m base)
-  "Add each missing service dependency once."
-  (define apps (resolve machine-applications m))
-  (define sessions
-    (delete-duplicates (append-map desktop-compositors (machine-desktops m)) eq?))
+  "Resolve requirements after the whole machine-services method chain has run."
+  (define components
+    (delete-duplicates
+     (append (resolve machine-applications m)
+             (append-map (lambda (u)
+                           (let ((d (resolve user-components u m)))
+                             (if d (desktop-active d) '())))
+                         (resolve machine-users m)))
+     eq?))
   (define (add s result)
     (let ((prev (find (lambda (x) (eq? (service-kind s) (service-kind x))) (append base result))))
       (cond ((not prev) (cons s result))
             ((equal? (service-value s) (service-value prev)) result)
-            (else (error "conflicting session System services" (service-type-name (service-kind s)))))))
-  (resolve application-endpoints m)
-  (let* ((provided (fold-right add
-                               (append-map (lambda (app) (resolve component-system-services app m)) apps)
-                               (append-map (lambda (s) (resolve component-system-services s m)) sessions)))
+            (else (error "conflicting component System services" (service-type-name (service-kind s)))))))
+  (let* ((provided (fold-right add '()
+                               (append-map (lambda (c) (resolve component-system-services c m))
+                                           components)))
          (installed (map service-kind (append base provided)))
-         ;; The user Shepherd needs a runtime directory on first login.
-         ;; Let PAM and elogind manage its lifetime on a bare System too.
-         (login (if (or (memq elogind-service-type installed)
-                        (not (any (lambda (u) (needs-user-shepherd? u m))
-                                  (resolve machine-users m))))
-                    '() (list elogind-service-type)))
+         ;; Every declared login needs a runtime directory. Never instantiate a
+         ;; user's Home (including file imports) while building the System.
          (required (delete-duplicates
-                    (append login (append-map component-system-dependencies (append apps sessions)))
+                    (append (if (null? (resolve machine-users m)) '() (list elogind-service-type))
+                            (append-map component-system-dependencies components))
                     eq?)))
     (append (map (lambda (kind) (service kind))
                  (remove (lambda (kind) (memq kind installed)) required))
             provided)))
 
 (define-method (machine-services (m <machine>))
-  "Return System service contributions for M, including those from user sessions."
-  (let ((base (append (extra-services m)
-                      (machine-desktop-services m)
-                      (cond ((system-base m) (operating-system-user-services (system-base m)))
-                            ((is-a? m <workstation>) %desktop-services)
-                            ((home-only? m) '())
-                            (else %base-services)))))
-    (append (application-services m base) base)))
-(define-method (machine-name-service-switch (m <machine>))
-  "Choose how a new OS resolves host and account names."
-  %mdns-host-lookup-nss)
-(define-method (machine-kernel-arguments    (m <machine>))
-  "Return additional kernel arguments for a new OS."
-  '())
-(define-method (machine-firewall            (m <machine>))
-  "Return explicit access rules for the machine input policy."
-  '())
+  "Contribute System services. Application requirements are resolved after dispatch."
+  (append (extra-services m)
+          (machine-desktop-services m)
+          (resolve machine-base-services m)))
 
 (define-method (machine-ssh (m <machine>))
   "How `guix deploy' reaches M."
@@ -299,44 +298,12 @@
                          (resolve machine-groups m)))))
 
 (define (machine-keyboard-layout m)
-  (let ((k (machine-keyboard m)))
+  (let ((k (resolve machine-keyboard m)))
     (keyboard-layout (in:keyboard-layout k) #:options (in:keyboard-options k))))
 
 (define (machine-home m user) (user->home user m))
 
 (define-generic machine->operating-system)
-(define* (hardened os #:key (rules '()) (endpoints '()))
-  "Return OS with the Dots kernel, sysctl and input firewall policy.
-Apply once to a native OS. RULES are explicit inbound exceptions."
-  (when (any (lambda (s) (eq? 'hardened-sysctl (service-type-name (service-kind s))))
-             (operating-system-user-services os))
-    (error "Dots hardening already applied" (operating-system-host-name os)))
-  (operating-system
-    (inherit os)
-    (kernel-arguments
-     (merge-module-blacklist
-      (delete-duplicates
-       (append %hardened-kernel-arguments (operating-system-user-kernel-arguments os)))))
-    (services (append (hardening-services rules endpoints)
-                      (operating-system-user-services os)))))
-
-(define (class-base m)
-  ;; Only the class-based entry point asks hardware methods. All following
-  ;; stages extend a native OS, including when supplied directly by a site.
-  (operating-system
-    (host-name (machine-host-name m))
-    (timezone (machine-timezone m))
-    (locale (machine-locale m))
-    (keyboard-layout (machine-keyboard-layout m))
-    (kernel (machine-kernel m))
-    (kernel-arguments (append (machine-kernel-arguments m) %default-kernel-arguments))
-    (initrd (machine-initrd m))
-    (firmware (machine-firmware m))
-    (bootloader (machine-bootloader m))
-    (file-systems (append (machine-file-systems m) %base-file-systems))
-    (swap-devices (machine-swap-devices m))
-    (services '())
-    (name-service-switch (machine-name-service-switch m))))
 
 ;;; Archetypes. They live here, beside <machine>, because a class whose
 ;;; parent is in another module does not survive guix's config loader when two
@@ -350,31 +317,39 @@ Apply once to a native OS. RULES are explicit inbound exceptions."
   (module-ref (resolve-interface '(nongnu packages linux)) name))
 
 ;; Only the explicitly selected subclass resolves Nonguix.
-(define-method (machine-kernel (m <nonguix-workstation>)) (nongnu-linux 'linux))
+(define-method (machine-kernel (m <nonguix-workstation>))
+  (or (declared-kernel m) (nongnu-linux 'linux)))
 (define-method (machine-initrd (m <nonguix-workstation>))
-  (module-ref (resolve-interface '(nongnu system linux-initrd)) 'microcode-initrd))
+  (or (declared-initrd m)
+      (module-ref (resolve-interface '(nongnu system linux-initrd)) 'microcode-initrd)))
 (define-method (machine-firmware (m <nonguix-workstation>))
-  (map nongnu-linux '(iwlwifi-firmware sof-firmware linux-firmware)))
+  (or (declared-firmware m)
+      (map nongnu-linux '(iwlwifi-firmware sof-firmware linux-firmware))))
 
-(define-method (machine-session-packages (m <workstation>))
-  (collect-session-packages m))
+(define-method (machine-base-services (m <workstation>))
+  (or (declared-base-services m) %desktop-services))
 
 (define-method (machine-bootloader (m <workstation>))
-  (bootloader-configuration
-   (bootloader grub-efi-bootloader)
-   (targets '("/boot/efi"))
-   (keyboard-layout (machine-keyboard-layout m))))
+  (or (next-method)
+      (bootloader-configuration
+       (bootloader grub-efi-bootloader)
+       (targets '("/boot/efi"))
+       (keyboard-layout (machine-keyboard-layout m)))))
 
-(define (with-nonguix-substitutes services)
+(define* (with-nonguix-substitutes services #:key (urls '()) (keys '()))
+  "Add Nonguix and any site cache URLs and signing KEYS to the Guix service."
   (modify-services services
     (guix-service-type config =>
       (guix-configuration
        (inherit config)
        (substitute-urls
-        (cons "https://substitutes.nonguix.org" %default-substitute-urls))
+        (delete-duplicates
+         (append urls (cons "https://substitutes.nonguix.org"
+                            (guix-configuration-substitute-urls config)))))
        (authorized-keys
-        (cons (local-file "services/keys/nonguix.pub")
-              %default-authorized-guix-keys))))))
+        (delete-duplicates
+         (append keys (cons (local-file "services/keys/nonguix.pub")
+                            (guix-configuration-authorized-keys config)))))))))
 
 (define (%desktop-pam m)
   (delete-duplicates
@@ -402,11 +377,11 @@ Apply once to a native OS. RULES are explicit inbound exceptions."
   (delete-duplicates
    (append-map (lambda (u)
                  (let ((d (resolve user-components u m)))
-                   (profile-udev-rules d (user-remaps u))))
+                   (mode-udev-rules d (user-remaps u))))
                (resolve machine-users m))))
 
 (define (machine-desktop-services m)
-  "Collect each user's System contributions, also for an inherited Guix OS."
+  "Collect each user's System contributions."
   (let ((pam (%desktop-pam m)) (files (%desktop-etc-files m))
         (rules (%desktop-udev-rules m)))
     (filter identity
@@ -415,7 +390,7 @@ Apply once to a native OS. RULES are explicit inbound exceptions."
                                        (map unix-pam-service pam)))
                   (and (pair? files) (simple-service 'desktop-etc etc-service-type files))
                   (and (pair? rules)
-                       (udev-rules-service 'desktop-profiles
+                       (udev-rules-service 'desktop-modes
                                            (udev-rule "70-dots-remaps.rules"
                                                       (string-concatenate rules))))))))
 
@@ -424,93 +399,78 @@ Apply once to a native OS. RULES are explicit inbound exceptions."
 
 (define-class <guest> (<machine>))
 
-(define-method (machine-kernel-arguments (m <guest>)) '("console=ttyS0,115200"))
+(define-method (machine-kernel-arguments (m <guest>))
+  (cons "console=ttyS0,115200" (next-method)))
 
 (define-method (machine-bootloader (m <guest>))
-  (bootloader-configuration
-   (bootloader grub-bootloader)
-   (targets '("/dev/vda"))
-   (terminal-outputs '(console serial_0))))
+  (or (next-method)
+      (bootloader-configuration
+       (bootloader grub-bootloader)
+       (targets '("/dev/vda"))
+       (terminal-outputs '(console serial_0)))))
 
 (define-method (machine-file-systems (m <guest>))
-  ;; `guix system image -t qcow2' labels the root partition "Guix_image"
-  ;; regardless of what is declared, so `guix deploy' can verify it.
-  (list (file-system
-          (mount-point "/")
-          (device (file-system-label "Guix_image"))
-          (type "ext4"))))
+  ;; Guix qcow2 images label the root partition Guix_image.
+  (or (declared-file-systems m)
+      (list (file-system
+              (mount-point "/")
+              (device (file-system-label "Guix_image"))
+              (type "ext4")))))
 
-(define-method (machine-services (m <guest>))
-  (if (system-base m) (next-method)
+(define-method (machine-base-services (m <guest>))
+  (or (declared-base-services m)
       (cons (service dhcpcd-service-type) (next-method))))
 
-(define* (machine #:key (class <machine>) host (users '()) system address
-                  (packages '()) (services '()) (applications '()) #:rest args)
-  "Declare HOST. Supply a Guix SYSTEM or a bootable CLASS for system builds."
+(define* (machine #:key (class <machine>) host (users '()) (applications '())
+                  #:allow-other-keys #:rest args)
+  "Declare a machine. Its class and any site-defined slots supply the policy."
   (check-keywords args)
   (unless (and (string? host) (not (string-null? host)))
     (error "machine needs #:host"))
   (unless (and (list? users) (every (lambda (u) (is-a? u <user>)) users))
     (error "expected users" users))
-  (when (and system (not (operating-system? system)))
-    (error "expected a Guix operating system" system))
-  (unless (is-a? class <class>) (error "expected machine class" class))
-  (unless (memq <machine> (class-precedence-list class)) (error "expected <machine> subclass" class))
+  (unless (and (is-a? class <class>) (memq <machine> (class-precedence-list class)))
+    (error "expected <machine> subclass" class))
   (unless (and (list? applications)
                (every (lambda (app) (is-a? app <system-application>)) applications))
     (error "expected System applications" applications))
-  (let ((m (make class #:host host #:users users #:system system #:applications applications
-                 #:address address #:packages packages #:services services)))
-    (when (and (home-only? m) (or address (pair? packages) (pair? services) (pair? applications)))
-      (error "machine packages, services and deployment require #:system or a System class" host))
+  (let* ((init (strip-keyword-arguments '(#:class) args))
+         (m (apply make-site-object class init)))
+    (when (and (home-only? m)
+               (or (machine-address m) (pair? (extra-packages m)) (pair? (declared-package-groups m))
+                   (pair? (extra-services m)) (pair? applications)
+                   (declared-base-services m) (declared-file-systems m)
+                   (pair? (declared-swap-devices m)) (pair? (declared-firewall m))))
+      (error "System configuration requires a bootloader or bootable class" host))
     m))
 
-(define* (guest-system #:key host (timezone "Etc/UTC"))
-  "Return a native Guix guest with a serial console, DHCP and image root."
-  (let ((base (class-base (machine #:host host #:class <guest>))))
-    (operating-system (inherit base) (timezone timezone)
-                      (services (cons (service dhcpcd-service-type) %base-services)))))
-
-(define* (workstation-system #:key host file-systems (timezone "Etc/UTC") bootloader)
-  "Return a native Guix desktop OS with explicit disks and optional bootloader."
-  (let ((loader bootloader) (base (class-base (machine #:host host #:class <workstation>))))
-    (operating-system (inherit base) (timezone timezone)
-                      (bootloader (or loader (operating-system-bootloader base)))
-                      (file-systems (append file-systems %base-file-systems))
-                      (services %desktop-services))))
-
-(define (machine-input-policy m)
-  "Describe the Dots input policy, leaving external rules to the supplied OS."
-  (cond ((home-only? m) #f)
-        ((or (not (system-base m)) (pair? (resolve machine-firewall m))
-             (any (lambda (s) (eq? 'hardened-sysctl (service-type-name (service-kind s))))
-                  (operating-system-user-services (system-base m)))) "drop")
-        (else "inherited (unverified)")))
-
 (define-method (machine->operating-system (m <machine>))
-  "Construct a Guix OS. An explicit #:system owns hardware, locale and
-kernel policy. The class still contributes users, packages and services."
-  (when (home-only? m) (error "Home-only host needs #:system" (machine-host-name m)))
-  (let* ((base (or (system-base m) (class-base m)))
-         (collected (resolve machine-services m))
-         (rules (resolve machine-firewall m))
-         (endpoints (resolve application-endpoints m))
-         (os (operating-system
-               (inherit base)
-               (host-name (machine-host-name m))
-               (groups (system-groups m (operating-system-groups base) collected))
-               (users (append (map (lambda (u) (user->account u m)) (resolve machine-users m))
-                              (operating-system-users base)))
-               (packages (delete-duplicates
-                          (append (resolve machine-packages m) (operating-system-packages base))))
-               (services collected))))
-    (cond
-     ((not (system-base m)) (hardened os #:rules rules #:endpoints endpoints))
-     ((and (null? rules) (null? endpoints)) os)
-     ((any (lambda (s) (eq? 'firewall (service-type-name (service-kind s)))) collected)
-      (error "conflicting firewall policies on supplied System" (machine-host-name m)))
-     (else
+  "Construct a Guix System from the machine's effective policy and components."
+  (with-resolution
+    (when (home-only? m) (error "Home-only machine" (machine-host-name m)))
+    (let* ((policy (hardening-services (resolve machine-firewall m)
+                                       (resolve application-endpoints m)))
+           (base (append policy (resolve machine-services m)))
+           (collected (append (application-services m base) base)))
       (operating-system
-        (inherit os)
-        (services (append (firewall-services (and (pair? rules) rules) endpoints)
-                          collected)))))))
+        (host-name (resolve machine-host-name m))
+        (timezone (resolve machine-timezone m))
+        (locale (resolve machine-locale m))
+        (keyboard-layout (machine-keyboard-layout m))
+        (kernel (resolve machine-kernel m))
+        (kernel-arguments
+         (merge-module-blacklist
+          (delete-duplicates
+           (append %hardened-kernel-arguments (resolve machine-kernel-arguments m)
+                   %default-kernel-arguments))))
+        (initrd (resolve machine-initrd m))
+        (firmware (resolve machine-firmware m))
+        (bootloader (resolve machine-bootloader m))
+        (file-systems (append (resolve machine-file-systems m) %base-file-systems))
+        (swap-devices (resolve machine-swap-devices m))
+        (name-service-switch (resolve machine-name-service-switch m))
+        (groups (system-groups m %base-groups collected))
+        (users (append (map (lambda (u) (user->account u m)) (resolve machine-users m))
+                       %base-user-accounts))
+        (packages (delete-duplicates (append (resolve machine-packages m) %base-packages)))
+        (services collected)))))

@@ -12,7 +12,7 @@
   #:export (site-vm))
 
 (define vm-bootloader
-  (bootloader-configuration (bootloader grub-bootloader) (targets '("/dev/vda"))))
+  (machine-bootloader (make <guest>)))
 
 (define (guest-site s host)
   ;; Only this explicit target supplies a test OS to a Home-only declaration.
@@ -20,15 +20,10 @@
   (let ((m (select-machine s #:host host)))
     (if (home-only? m)
         (let ((guest (shallow-clone m)))
-          (slot-set! guest 'system
-                     (operating-system
-                       (host-name host) (timezone "Etc/UTC") (locale "en_US.utf8")
-                       (bootloader vm-bootloader)
-                       (file-systems (cons (file-system (mount-point "/")
-                                                        (device "/dev/vda1") (type "ext4"))
-                                           %base-file-systems))
-                       (services %desktop-services)))
-          (site #:machines (list guest)))
+          (slot-set! guest 'bootloader vm-bootloader)
+          (slot-set! guest 'file-systems (machine-file-systems (make <guest>)))
+          (slot-set! guest 'base-services %desktop-services)
+          (site guest))
         s)))
 
 (define* (site-vm s #:key (host (getenv "DOTS_HOSTNAME")) (user (getenv "DOTS_USER")))

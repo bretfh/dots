@@ -46,6 +46,13 @@
     (list
      #:phases
      #~(modify-phases %standard-phases
+                      ;; Guix Home symlinks the rc file into the read-only store.
+                      ;; StumpWM derives its log directory from the resolved rc path.
+                      (add-after 'unpack 'use-writable-data-directory
+                        (lambda _
+                          (substitute* "stumpwm.lisp"
+                            (("[(]default-data-dir[)]")
+                             "(uiop:xdg-data-home #p\"stumpwm/\")"))))
                       (add-after 'create-asdf-configuration 'build-program
                                  (lambda* (#:key outputs #:allow-other-keys)
                                    (build-program
@@ -63,6 +70,7 @@
                                          (format file
                                                  "[Desktop Entry]~@
                         Name=stumpwm~@
+                        DesktopNames=stumpwm;~@
                         Comment=The Stump Window Manager~@
                         Exec=~a/bin/stumpwm~@
                         TryExec=~@*~a/bin/stumpwm~@
@@ -118,6 +126,3 @@ productive, customizable lisp based systems.")
            (delete 'check)
            (delete 'remove-temporary-cache)
            (delete 'cleanup)))))))
-
-;; Bundle the StumpWM + SBCL + clx + contrib packages the hosts want.
-;; System config imports this list via (dots packages x11-wm stumpwm).

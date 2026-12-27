@@ -7,8 +7,8 @@
 ;;; a class, a value, and one or two methods, written beside the config
 ;;; generator they already have in its own module.
 ;;;
-;;; A role list names its primary first, followed by explicit alternatives.
-;;; All contribute their installation and files. Only a primary owns daemons.
+;;; A desktop selects one component for each behavior. A configured program
+;;; can also be installed independently, including its own Home services.
 ;;; Session-specific interactions are methods in (dots desktop) and the
 ;;; participating modules, separate from a component's own answers.
 ;;;
@@ -28,7 +28,7 @@
   #:use-module (oop goops)
   #:use-module (srfi srfi-1)
   #:use-module (dots desktop theme base)
-  #:export (define-component
+  #:export (session-components define-component
             <component> <application> <system-application> <session> <desktop-environment> <compositor> <bar> <picker> <terminal> <editor>
             <notifier> <lock> <idle> <wallpaper> <toolkit> <agent>
             component-name component-access action-command
@@ -42,18 +42,21 @@
 (define-class <application> (<component>))
 (define-class <system-application> (<component>)
   (access #:init-keyword #:access #:init-value '() #:getter component-access))
-(define-class <session> (<component>))
+(define-class <session> (<component>)
+  ;; A local choice, if any, belongs to this instance. Sessions never
+  ;; look up their own name in a separate table in the user's site.
+  (components #:init-value '() #:getter session-components))
 (define-class <compositor> (<session>))
 (define-class <desktop-environment> (<session>))
-(define-class <bar>        (<component>))
-(define-class <picker>     (<component>))
-(define-class <terminal>   (<component>))
-(define-class <editor>     (<component>))
-(define-class <notifier>   (<component>))   ; mako
-(define-class <lock>       (<component>))   ; gtklock
-(define-class <idle>       (<component>))   ; swayidle
-(define-class <wallpaper>  (<component>))   ; swaybg
-(define-class <toolkit>    (<component>))   ; gtk -- skins apps, runs nothing
+(define-class <bar>        (<application>))
+(define-class <picker>     (<application>))
+(define-class <terminal>   (<application>))
+(define-class <editor>     (<application>))
+(define-class <notifier>   (<application>))   ; mako
+(define-class <lock>       (<application>))   ; gtklock
+(define-class <idle>       (<application>))   ; swayidle
+(define-class <wallpaper>  (<application>))   ; swaybg
+(define-class <toolkit>    (<application>))   ; gtk -- skins apps, runs nothing
 (define-class <agent> (<component>)
   (servers #:init-value #f #:getter agent-server-names)
   (skills #:init-value #f #:getter agent-skill-names)
@@ -97,6 +100,10 @@ the site's selections. An empty list opts out of that category."
                doc body ...) ...))))))
 
 (define-questions %question-arity
+  ((groups c user)
+    "Supplementary login groups required by USER's selection of C."
+    '())
+
   ((service-inputs c)
     "Package inputs used by a service, without adding them to a profile."
     '())
@@ -135,6 +142,10 @@ the site's selections. An empty list opts out of that category."
     "Agent skills that come with this application."
     '())
 
+  ((default c)
+    "The unconfigured instance of this implementation, if supplied."
+    #f)
+
   ((implementation c)
     "Program identity, independent of the name of a configured instance."
     (component-name c))
@@ -142,6 +153,10 @@ the site's selections. An empty list opts out of that category."
   ((provides c)
     "Desktop roles implemented inside this session, without external processes."
     '())
+
+  ((session-type c)
+    "Display protocol for a graphical login."
+    'wayland)
 
   ((session c desktop)
     "The login session package C contributes to the machine, or #f."
@@ -160,7 +175,7 @@ the site's selections. An empty list opts out of that category."
     (component-launch c))
 
   ((trait c trait desktop)
-    "A profile-effect for TRAIT, a legacy enter/leave pair, or #f."
+    "A mode-effect for TRAIT, a legacy enter/leave pair, or #f."
     #f)
 
   ((pam c)
@@ -217,8 +232,7 @@ from a service extension or a working tree answer '()."
     '())
 
   ((services c desktop)
-    "Services C runs, such as Shepherd daemons. Only the
-primary of a role is asked, so demoting a program stops its daemon."
+    "Home services C contributes once, independent of graphical startup."
     '())
 
   ((xdg-name c)
@@ -254,7 +268,7 @@ asked, so an alternative editor never becomes $EDITOR."
     '())
 
   ((uses c desktop)
-    "Role, location and command for each desktop action provided by C."
+    "Role, location, invocation and optional command name for each action used by C."
     '()))
 
 (define (action-command actions role)
@@ -298,18 +312,14 @@ asked, so an alternative editor never becomes $EDITOR."
   ;; A system service usually provides its own executable.
   '())
 
-(define-public component-intents component-commands)
-
 (define-syntax define-component
   (lambda (x)
-    (define (canonical-question q)
-      (if (eq? q 'intents) 'commands q))
     (define (question-id q)
       (datum->syntax #'here (symbol-append 'component- q)))
     (define (method class clause)
       (syntax-case clause ()
         ((q (self arg ...) body ...)
-         (let* ((name (canonical-question (syntax->datum #'q)))
+         (let* ((name (syntax->datum #'q))
                 (arity (assq-ref %question-arity name))
                 (given (+ 1 (length #'(arg ...)))))
            (unless arity
@@ -324,7 +334,7 @@ asked, so an alternative editor never becomes $EDITOR."
     (define (check-duplicates clauses)
       (let loop ((seen '()) (cs clauses))
         (unless (null? cs)
-          (let ((q (syntax-case (car cs) () ((q . _) (canonical-question (syntax->datum #'q))))))
+          (let ((q (syntax-case (car cs) () ((q . _) (syntax->datum #'q)))))
             (when (memq q seen)
               (syntax-violation 'define-component "question answered twice" (car cs)))
             (loop (cons q seen) (cdr cs))))))
@@ -344,4 +354,5 @@ asked, so an alternative editor never becomes $EDITOR."
                     #,@slots)
                   (define-method (component-implementation (c #,class)) #,(or name #''var))
                   (define var (make #,class))
+                  (define-method (component-default (c #,class)) var)
                   #,@(map (lambda (c) (method class c)) clauses))))))))))

@@ -113,7 +113,10 @@ if [ $# -eq 0 ]; then
   done
   exit 0
 fi
-if [ ! -d \"$themes/$1\" ]; then
+case $1 in
+  ''|.|..|*/*) echo \"invalid theme name\" >&2; exit 1 ;;
+esac
+if [ \"$#\" -ne 1 ] || [ ! -x \"$themes/$1/retint\" ]; then
   echo \"no theme $1\" >&2
   exit 1
 fi

@@ -82,7 +82,7 @@ GTK4 apps follow the palette within libadwaita's structure."
    "\n"))
 
 (define-component gtk <toolkit>
-  (description (c) "GTK settings and styles use the selected theme and component styling.")
+  (description (c) "Apply the shared theme to GTK settings and styles for this login.")
   (packages (c) '("adwaita-icon-theme" "gnome-themes-extra" "glib:bin" "gsettings-desktop-schemas"))
   (retint (c desktop)
     (let ((theme (desktop-theme desktop)))

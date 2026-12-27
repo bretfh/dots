@@ -11,7 +11,7 @@
             %hardened-kernel-arguments
             %blacklisted-modules
             merge-module-blacklist
-            hardening-services firewall-services))
+            hardening-services firewall-service-type))
 
 (define %hardened-sysctl
   '(("kernel.kptr_restrict" . "2")
@@ -119,7 +119,7 @@
          "    iifname \"lo\" accept\n"
          (string-concatenate (map endpoint-filter endpoints))
          "  }\n"))
-    (if rules (input-chain rules endpoints) "")
+    (input-chain rules endpoints)
     "}\n")))
 
 (define (firewall-shepherd-service rules endpoints)
@@ -135,10 +135,14 @@
                #f)))))
 
 (define (hardening-services rules endpoints)
-  (cons (simple-service 'hardened-sysctl sysctl-service-type %hardened-sysctl)
-        (firewall-services rules endpoints)))
+  (list (simple-service 'hardened-sysctl sysctl-service-type %hardened-sysctl)
+        (service firewall-service-type (list rules endpoints))))
 
-(define (firewall-services rules endpoints)
-  (list (simple-service 'firewall shepherd-root-service-type
-                        (list (firewall-shepherd-service rules endpoints)))
-        (simple-service 'nftables-tool profile-service-type (list nftables))))
+(define firewall-service-type
+  (service-type
+   (name 'firewall)
+   (extensions
+    (list (service-extension shepherd-root-service-type
+                             (lambda (policy) (list (apply firewall-shepherd-service policy))))
+          (service-extension profile-service-type (const (list nftables)))))
+   (description "Filter input and application traffic using a single Dots ruleset.")))

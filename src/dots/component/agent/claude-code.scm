@@ -51,7 +51,7 @@
               ,(json-file "mcp.json"
                           (json-text `((mcpServers . ,(map server-entry servers))))))))
        (let ((allow (append-map allowed servers))
-             (theme (desktop-theme desktop)))
+             (theme (and (desktop? desktop) (desktop-theme desktop))))
          `(("claude-code/settings.json"
             ,(json-file "settings.json"
                         (json-text

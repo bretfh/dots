@@ -8,7 +8,9 @@
   #:use-module (ice-9 format)
   #:use-module (dots desktop theme base)
   #:use-module (dots config ini)
+  #:use-module (dots command)
   #:use-module (dots component)
+  #:use-module ((dots component shell base) #:select (shell-word))
   #:use-module (dots desktop)
   #:export (fuzzel-config
             <fuzzel> fuzzel))
@@ -26,7 +28,7 @@ that runs a program in a terminal, e.g. \"alacritty -e\"."
            (width . 32)
            (lines . 12)
            (layer . overlay)
-           (terminal . ,(or terminal "")))
+           ,@(if terminal `((terminal . ,terminal)) '()))
      (colors (background . ,(rgba 'bg (alpha-hex (shape-opacity shape))))
              (text . ,(rgba 'fg "ff"))
              (prompt . ,(rgba 'accent "ff"))
@@ -42,6 +44,16 @@ that runs a program in a terminal, e.g. \"alacritty -e\"."
              (radius . ,(shape-radius shape))))))
 
 (define-component fuzzel <picker>
+  (commands (c d)
+    (list (command #:name 'pick-command #:description "Search commands in this session."
+                   #:command "dots-home menu | fuzzel --dmenu | dots-home choose")
+          ;; A single theme file serves all sessions. Supply the terminal
+          ;; at invocation time, including when the picker runs from a bar.
+          (picker-command
+           (let ((terminal (action-command (component-uses c d) 'terminal)))
+             (if terminal
+                 (string-append (component-launch c) " --terminal " (shell-word terminal))
+                 (component-launch c))))))
   (description (c) "Fuzzel launches desktop entries and uses the selected terminal for text applications.")
   (uses (c d) (list (list 'terminal "Run a terminal application" (desktop-terminal-exec d))))
   (layers (c)
@@ -49,5 +61,4 @@ that runs a program in a terminal, e.g. \"alacritty -e\"."
   (config-files (c desktop)
     `(("fuzzel/fuzzel.ini"
        ,(plain-file "fuzzel.ini"
-                    (fuzzel-config (desktop-theme desktop)
-                                   #:terminal (action-command (component-uses c desktop) 'terminal)))))))
+                    (fuzzel-config (desktop-theme desktop)))))))

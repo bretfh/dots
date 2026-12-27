@@ -9,6 +9,20 @@
 (show-paren-mode 1)
 (add-hook 'prog-mode-hook #'electric-pair-local-mode)
 
+;; Guix installs the editor packages and runtimes together. Keep startup
+;; lazy and leave a user's own init entirely in control.
+(setq inferior-lisp-program "sbcl")
+
+(defun dots-clojure ()
+  "Open a local Clojure REPL without resolving dependencies from Maven.
+For a project with its own dependencies, use M-x cider-jack-in-clj."
+  (interactive)
+  (require 'comint)
+  (let* ((cli (or (executable-find "clojure") (user-error "Missing Clojure CLI")))
+         (jar (expand-file-name "../share/java/clojure.jar" (file-name-directory cli))))
+    (unless (file-readable-p jar) (user-error "Missing Guix Clojure jar in %s" jar))
+    (pop-to-buffer (make-comint "Clojure" cli nil "-Scp" jar "-M" "-r"))))
+
 (defun dots-welcome ()
   "Show a few starting points and their ordinary Emacs key bindings."
   (interactive)
@@ -36,6 +50,15 @@
                               'action (lambda (_) (call-interactively command)))
           (indent-to 30)
           (insert (substitute-command-keys (format "\\[%s]" command)) "\n")))
+      (when (and (executable-find "sbcl") (locate-library "sly"))
+        (insert "\n  Try a Lisp REPL\n\n")
+        (dolist (row '(("Guile" run-guile) ("Common Lisp" sly) ("Clojure" dots-clojure)))
+          (let ((command (cadr row)))
+            (insert "  ")
+            (insert-text-button (car row) 'follow-link t
+                                'action (lambda (_) (call-interactively command)))
+            (indent-to 30)
+            (insert (format "M-x %s\n" command)))))
       (insert "\n  Save your file with C-x C-s.  C-g cancels a command.  Type q to close this page.\n")
       (goto-char (point-min))
       (special-mode))

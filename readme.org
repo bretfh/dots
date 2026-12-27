@@ -24,7 +24,7 @@ to open your editor and terminal.
 (define guest (user #:name "guest" #:desktop desk))
 (define demo (machine #:host "demo" #:users (list guest)))
 
-(site #:machines (list demo))
+(site demo)
 #+end_src
 
 * Try it in a VM
@@ -55,11 +55,25 @@ dots-home explain Mod+E
 You’ll see the command behind the shortcut and the line that chose
 Emacs. Change =(editor emacs)= to =(editor vim)= in =site.scm= and
 run the VM command again. Now =Mod+E= opens Vim in Alacritty.
-Dots writes the bindings for both desktops.
+Both sessions get the new binding. The same rule applies to the theme,
+panel, picker and lock screen. For example, add =(picker wofi)= to
+=desk= to replace Fuzzel in both sessions. To install Wofi and keep
+Fuzzel on =Mod+D=, use =(applications (list wofi))= instead.
 
-To keep Emacs in Niri and use Vim in Sway, see the
-[[file:examples/desktop/site.scm][two-editor example]]. To explore the choices in Guile, try the
+For a local exception, see the
+[[file:examples/desktop/site.scm][example that uses Vim in Sway and Emacs in Niri]]. To inspect the choices in Guix, try the
 [[file:doc/guide.org::*Explore a site from Guile][REPL walkthrough]].
+
+In the managed Niri and Sway sessions, press =Mod+D= to launch an
+application or =Mod+P= to search the commands available in that session.
+A runnable command you add in your site appears here and in =dots-home commands=.
+
+Open Emacs with =Mod+E=. In a fresh Home, the welcome page has links to
+Guile, Common Lisp and Clojure REPLs. Try =(+ 20 22)= in any of them.
+
+The [[file:doc/framework.org::*What comes with a desktop][default desktop]] includes Git, ripgrep, audio controls and media tools.
+Add =#:package-groups (list build-tools rust-tools)= to =guest= for a
+[[file:doc/framework.org::*Choose applications for one login][development setup]]. Use =dots why pavucontrol= to see where a tool came from.
 
 * Give an agent the same map
 

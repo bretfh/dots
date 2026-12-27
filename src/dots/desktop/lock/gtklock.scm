@@ -84,7 +84,7 @@ exec gtklock -x \"$layout\" -s \"$style\" \"$@\"
 ")
 
 (define-component gtklock <lock>
-  (description (c) "The lock command uses the desktop theme and authenticates through the gtklock PAM service.")
+  (description (c) "Lock the session using the shared theme and authenticate through the gtklock PAM service.")
   (pam (c) '("gtklock"))
   ;; What another component runs to lock the session -- the wrapper, not the
   ;; binary, so the blurred-wallpaper background comes along.

@@ -7,6 +7,8 @@
   #:use-module (guix packages)
   #:use-module (dots component shell base)
   #:use-module (dots component)
+  #:use-module (dots component application browser)
+  #:use-module ((dots desktop) #:select (desktop-all))
   #:use-module (dots packages games battlenet)
   #:use-module (oop goops)
   #:re-export (wow-rxp-guides wow-questie wow-questie-trace wow-questie-db-forever)
@@ -72,12 +74,28 @@
                                    (lambda (port) (display src port)))))))
                       wanted))))))
 
+;; Stable identity lets two users request the same machine-wide policy.
+(define chrome-policy
+  (list "opt/chrome/policies/managed/battlenet.json"
+        (plain-file "battlenet.json"
+                    "{\"LocalNetworkAccessAllowedForUrls\": [\"https://account.battle.net\", \"https://us.account.battle.net\"]}\n")))
+
 (define-component battle-net <application> #:name 'battlenet
-  #:slots ((wow #:init-keyword #:wow #:init-value '() #:getter installs))
+  #:slots ((wow #:init-keyword #:wow #:init-value '() #:getter installs)
+           (chrome-policy? #:init-keyword #:chrome-policy? #:init-value #f
+                           #:getter chrome-policy?))
   (description (c) "Battle.net with optional managed WoW add-ons.")
   (packages (c)
     (if battlenet (list battlenet)
         (error "Battle.net requires the Nonguix channel")))
+  (etc-files (c home)
+    (cond ((not (chrome-policy? c)) '())
+          ((any (lambda (app) (is-a? app <chrome>)) (desktop-all home))
+           (list chrome-policy))
+          (else (error "Battle.net Chrome policy requires Chrome in this Home"))))
+  (install-services (c home)
+    (list (mime-defaults 'battlenet-mime 'battlenet.desktop
+                         '(x-scheme-handler/battlenet x-scheme-handler/blizzard))))
   (service-inputs (c) (append-map wow-install-addons (installs c)))
   (services (c d)
     (let ((paths (map wow-addons-directory (installs c))))
@@ -92,8 +110,11 @@
                          (list (list ".local/bin/dots-addons"
                                      (check-script (component-service-inputs c)))))))))
 
-(define* (battlenet-app home #:key (addons '()) (flavor "_forever_") (wow '()))
-  (make <battle-net>
+(define* (battlenet-app home #:key (addons '()) (flavor "_forever_") (wow '())
+                        (chrome-policy? #f))
+  "Install Battle.net and its URL handlers. Enabling CHROME-POLICY? permits
+Chrome to contact local services from Battle.net login pages machine-wide."
+  (make <battle-net> #:chrome-policy? chrome-policy?
     #:wow (if (null? addons) wow
               (cons (wow-install #:root (battlenet-wow-root home)
                                  #:flavor flavor #:addons addons) wow))))

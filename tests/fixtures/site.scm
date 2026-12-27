@@ -13,8 +13,8 @@
         (next-method)))
 (define-desktop desk
   (theme ef-dream)
-  (editor emacs vim)
+  (editor emacs)
   (bar clock-bar))
 (define ada (user #:name "ada" #:dots "dots" #:desktop desk))
-(site #:machines (list (machine #:class <laptop> #:host "laptop" #:users (list ada))
-                       (machine #:host "tower" #:users (list ada))))
+(site (machine #:class <laptop> #:host "laptop" #:users (list ada))
+                       (machine #:host "tower" #:users (list ada)))

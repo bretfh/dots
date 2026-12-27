@@ -6,4 +6,4 @@
   (user #:name "writer" #:agents (list codex)
         #:models (list (model (name "local") (file "/home/writer/local.gguf")))))
 
-(site #:machines (list (machine #:host "demo" #:users (list maintainer writer))))
+(site (machine #:host "demo" #:users (list maintainer writer)))

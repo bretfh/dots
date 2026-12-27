@@ -27,12 +27,11 @@
         (when (member n seen) (error "duplicate name" n where))
         (loop (cdr names) (cons n seen))))))
 
-(define* (site #:key machines #:rest args)
+(define (site . machines)
   "Validate a nonempty inventory. Logins must be unique within each host."
-  (check-keywords args)
-  (unless (and (list? machines) (pair? machines)
+  (unless (and (pair? machines)
                (every (lambda (m) (is-a? m <machine>)) machines))
-    (error "site requires a nonempty #:machines list" machines))
+    (error "site requires one or more machines" machines))
   (validate-names (map machine-host-name machines) 'site)
   (for-each (lambda (m)
               (validate-names (map user-name (machine-users m)) (machine-host-name m)))

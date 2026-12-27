@@ -18,7 +18,7 @@ See the [[file:framework.org][site guide]] for executable examples.
 | Agent | Render this login's selected tools, skills and model providers for a client. | [[file:../src/dots/component/agent/][client adapters]] |
 | Desktop | Resolve providers for a selected session. | [[file:../src/dots/desktop.scm][desktop]] |
 | Command | Describe a named operation, its requirements and how to invoke it. | [[file:../src/dots/command.scm][command]] |
-| Mode | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/profile/base.scm][mode effects]] |
+| Mode | Coordinate live changes and remember which ones to undo. | [[file:../src/dots/desktop/mode/base.scm][mode effects]] |
 | Package | Build an independently usable piece of software. | [[file:../src/dots/packages/][recipes by category]] |
 
 The site owns the hardware inventory, credentials policy, user files,
@@ -61,19 +61,19 @@ request is a *command* (=pick-application=).
 (define-desktop work
   (inherit default-desktop)
   (session niri sway)
-  (picker fuzzel wofi))
+  (picker fuzzel))
 
 (define ada (user #:name "ada" #:desktop work))
-(site #:machines (list (machine #:host "laptop" #:users (list ada))))
+(site (machine #:host "laptop" #:users (list ada)))
 #+end_src
 
 #+begin_example
 External shortcut → pick-application → selected picker
 
-Session         Choice                Result
-Niri, Sway      (picker fuzzel wofi)  fuzzel
-Niri, Sway      (picker wofi fuzzel)  wofi --show=drun
-Harbor          built in              native launcher, no external invocation
+Session         Choice           Result with Alacritty
+Niri, Sway      (picker fuzzel)  fuzzel --terminal 'alacritty -e'
+Niri, Sway      (picker wofi)    wofi --show=drun
+Harbor          built in         native launcher, no external invocation
 #+end_example
 
 A site can also define its own picker. Harbor is an optional integrated
@@ -81,11 +81,18 @@ session. Its own UI can implement a
 behavior without exposing a runnable command. Report native availability
 and command availability separately.
 
-Here is the other side of the same choice. This definition belongs in
-the Wofi module. A site can define its own picker the same way.
+The Wofi component supplies its application launcher and a second
+operation for searching commands. The session chooses the shortcuts.
+The menu reads the current Home generation and filters it by session.
+Selecting a row uses the same argument checks as =dots-home run=.
+Typed text that matches no row cannot become a shell command.
 
 #+begin_src scheme
 (define-component wofi <picker>
+  (commands (c d)
+    (cons (command #:name 'pick-command #:description "Search commands in this session."
+                   #:command "dots-home menu | wofi --dmenu | dots-home choose")
+          (next-method)))
   (description (c) "Wofi launches desktop entries in drun mode.")
   (launch (c) "wofi --show=drun"))
 #+end_src
@@ -97,7 +104,7 @@ the Wofi module. A site can define its own picker the same way.
 | =wofi= | Its default instance, suitable for passing to =picker=. |
 | =(desktop-provider work 'picker #:session niri)= | The selected object, =fuzzel= in this example. |
 | =(component-launch wofi)= | Wofi's own answer to the launch question. |
-| =(desktop-source work 'pickers)= | The declaration that chose the provider order. |
+| =(desktop-source work 'pickers)= | The source of the shared picker choice. |
 
 The component owns how Wofi is installed and launched. The role
 owns what it means to pick an application. The desktop chooses Wofi
@@ -118,9 +125,9 @@ docstrings, source locations, =define-method= and =next-method=.
 |------------+---------+----------------|
 | Identify | =component-implementation=, =component-name= | Which implementation and which configured instance? |
 | Import | =component-inputs= | Which conventional source paths can this instance accept, and where? |
-| Install | =component-packages=, =component-install-services= | Which Guix inputs must be present even for an installed alternative? |
+| Install | =component-packages=, =component-install-services= | Which Guix inputs does each installation need? |
 | Configure | =component-config-files=, =component-home-files=, =component-etc-files= | Which files does it generate, and in whose scope? |
-| Run | =component-services=, =component-autostart= | Which user services and per-session processes does an active provider need? |
+| Run | =component-services=, =component-autostart= | Which shared services and session processes does the component need? |
 | Interact | =component-commands=, =component-uses= | Which operations does it offer and which operations does its UI request? |
 | Integrate | =component-provides=, =component-trait=, =component-servers=, =component-skills= | Native roles, reversible mode effects and optional agent integrations. |
 
@@ -128,13 +135,17 @@ Methods answer with data. Resolution collects those answers once for a
 selected machine, user and, where applicable, session. Headless components
 need no desktop. Commands execute only on an explicit request. Access control and isolation are separate design questions.
 
-- The first external provider is active. Later providers are installed
-  alternatives. Changing order changes bindings and startup. A missing
-  program is a build error. Never promote another provider at runtime.
-- A complete session answers its own native roles. Avoid duplicate
-  processes even when it answers several. Reject an incompatible explicit
-  override. An omitted external role can stay absent. A binding that
-  requires an absent role must be omitted or diagnosed.
+- Each desktop role has at most one shared choice except =session= and
+  =agent=. The first session is the default login. A site can make an
+  exception for Sway with =(session niri (with-components sway #:picker wofi))=.
+- =(session-component session role shared)= resolves a built-in role to
+  the session itself. Otherwise it returns the local choice if present,
+  then the shared choice. Reject explicit overrides of built-in roles.
+  A binding that requires an absent role must be omitted or diagnosed.
+- Install each component selected by any login once. A shared default
+  displaced in every session contributes nothing on its own. Put extras
+  in =applications=. They can supply Home services without taking over
+  a session's shortcuts or startup commands.
 - Keep behavior shared across software. =open-editor= dispatches on
   editor and terminal. =session-start= dispatches on session and component.
   Neither asks for a program name. Separate manual lock, idle timeout,
@@ -153,7 +164,8 @@ need no desktop. Commands execute only on an explicit request. Access control an
   (make <emacs> #:daemon? #t #:extensions '("emacs-sly" "emacs-magit")))
 (define-desktop writing
   (inherit default-desktop)
-  (editor my-emacs vim))
+  (editor my-emacs)
+  (applications (list vim)))
 (define ada
   (user #:name "ada" #:desktop writing #:dots "dots"
         #:programs (list my-emacs vim)
@@ -188,10 +200,9 @@ The user's =emacs/theme.el= is independent.
 and models with any desktop providers chosen for that machine. With no
 desktop, [[file:../examples/headless/site.scm][a component]] can still supply a package, configuration, Shepherd
 service, skill and command. =user-desktop= remains false in that case.
-When a Home supplies a Shepherd service or extends the Home Shepherd,
-Dots requests elogind on a System that lacks it. PAM then provides the
-runtime directory for the user's socket at login. A machine with only
-System services has no such requirement.
+For a System with any declared login, Dots requests elogind if needed.
+PAM then supplies a runtime directory for the user's Shepherd socket.
+A machine with only System services has no such requirement.
 
 For each agent, Dots resolves the requested resource names after combining
 contributions. The adapter, reference, MCP reports and =dots-home explain=
@@ -211,7 +222,7 @@ Guix builds the immutable Home and System. Shepherd owns services.
 A desktop session starts display-specific programs. A mode is useful
 when an operation crosses these boundaries. For example, a gaming
 mode can quiet Mako, inhibit a Swayidle timeout and ask Shepherd to
-start a remap. Its [[file:../src/dots/desktop/profile/runtime.scm][switcher]] checks each effect before and after the
+start a remap. Its [[file:../src/dots/desktop/mode/runtime.scm][switcher]] checks each effect before and after the
 transition, attempts rollback on failure and preserves pre-existing state.
 
 The switcher needs the selection and the effects it acquired. The plan
@@ -229,8 +240,7 @@ machine checks overlaps among declared applications. Each site chooses
 permitted clients with =#:access=. The firewall checks local destinations
 before Docker translates published ports, since those connections can
 bypass the input chain. See [[https://docs.docker.com/engine/network/packet-filtering-firewalls/][Docker networking]] and [[file:../src/dots/site/services/hardening.scm][the generated rules]].
-An inherited OS keeps its existing input policy unless the site declares
-additional machine firewall rules.
+Dots combines application access rules with the machine's firewall policy.
 
 The [[file:../src/dots/component/application/guix-publish.scm][substitute server]] and [[file:../src/dots/component/application/jellyfin.scm][media server]] supply health checks through
 =component-commands=. =dots explain= and =dots commands= read declarations.
@@ -291,8 +301,7 @@ generation diff shows what would change on an existing machine.
 A single =command= record carries the name and argument contract. The site CLI and MCP
 =commands= tool inspect the declaration. =dots-home commands= inspects
 the built generation. Entries distinguish shell invocation, native-only
-behavior and unavailability. The earlier =intents= listing remains for
-callers that expect external operations. Descriptions grant no authority.
+behavior and unavailability. Descriptions grant no authority.
 
 ** 3. Share choices across sessions
 
@@ -301,7 +310,10 @@ their native configurations from these choices. Test by changing the
 picker once, checking both sessions' command lists and pressing =Mod+D=
 in each. Also check =Mod+E= for the editor, terminal launch, the lock and Waybar. Integrated
 environments own their internal UI. A built-in picker or lock must
-appear as native-only without starting an external duplicate.
+appear as native-only without starting an external duplicate. Test an
+exception in one session and check that the other still uses the shared
+choice. Check a shared =key-binding= against the same command name and
+arguments used by =dots-home run=.
 
 ** 4. Keep device remapping independent of application bindings
 
@@ -311,7 +323,7 @@ device regardless of focus. Keep manual and before-sleep locking.
 An unsupported required trait, such as =awake= in a session without an idle
 handler, prevents entry before changes begin.
 
-[[file:../tests/profile.scm][Profile tests]] cover rollback, reconciliation and shared ownership.
+[[file:../tests/mode.scm][Mode tests]] cover rollback, reconciliation and shared ownership.
 In a guest with the matching input device, check each press and release,
 unplug, a missing device, a stopped service and pre-existing notification
 settings. Return to =default= and confirm the prior state.
@@ -357,7 +369,7 @@ Sway need no equivalent implementation.
 * Verification
 
 Run =sh tests/check.sh --build= on stock Guix. It loads each public
-module, tests the site, desktop, agent and profile APIs, builds an imported
+module, tests the site, desktop, agent and mode APIs, builds an imported
 Home, packages the CLI and builds desktop and server VMs. Run
 =python3 tests/mcp.py= for the stdio round trip and =python3 tests/vm.py=
 for guest login and service checks. Boot with =dots build vm

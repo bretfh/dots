@@ -24,6 +24,7 @@ run_editor() {
   test "$(cat checked)" = "$2"
 }
 run_editor 'emacs -nw' '*Welcome to Dots*'
+timeout 110 emacs --batch -l default -l "$root/tests/lisps.el"
 run_editor 'emacs -nw "two words.org"' 'two words.org'
 emacs -Q --batch -l "$profile/share/emacs/site-lisp/default.el" --eval '
 (progn

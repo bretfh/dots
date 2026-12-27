@@ -6,7 +6,8 @@
   #:use-module (srfi srfi-1)
   #:use-module (json)
   #:use-module (ice-9 regex)
-  #:export (generation-index command-plan command-report intent-report explain-report help-cards run-dots))
+  #:use-module (ice-9 rdelim)
+  #:export (generation-index command-plan command-plan-report command-report explain-report help-cards run-dots))
 
 (define (generation-index generation)
   "Read the data file from a Guix Home output. Never load its modules or executables."
@@ -42,8 +43,6 @@
   (define (matches? t)
     (or (equal? query (assq-ref t 'name))
         (equal? query (assq-ref t 'kind))
-        (and (equal? query "mode") (equal? "profile" (assq-ref t 'kind)))
-        (and (equal? query "command") (equal? "intent" (assq-ref t 'kind)))
         (equal? query (assq-ref t 'question))
         (and (primary? t)
              (or (and (equal? query "session") (equal? (assq-ref t 'role) "compositor"))
@@ -65,7 +64,7 @@
   (delete-duplicates
    (filter-map (lambda (t)
                  (or (assq-ref t 'role)
-                     (if (equal? "profile" (assq-ref t 'kind))
+                     (if (equal? "mode" (assq-ref t 'kind))
                          (assq-ref t 'name)
                          (assq-ref t 'kind))))
                (items index 'topics))))
@@ -81,10 +80,7 @@
   (when value (format #t "  ~17a~a~%" key value)))
 
 (define (kind-name topic)
-  (let ((kind (assq-ref topic 'kind)))
-    (cond ((equal? kind "intent") "Command")
-          ((equal? kind "profile") "Mode")
-          (else (string-capitalize kind)))))
+  (string-capitalize (assq-ref topic 'kind)))
 
 (define (show t query detailed?)
   (define (get k) (assq-ref t k))
@@ -124,7 +120,10 @@
     (when (assq-ref source 'file)
       (row "Source" (format #f "~a~@[:~a~]" (assq-ref source 'file)
                             (assq-ref source 'line)))))
-  (row (if (equal? "editor" (get 'role)) "Graphical" "Launch") (get 'launch))
+  (row "Launch" (get 'launch))
+  (for-each (lambda (entry)
+              (row (string-append "Launch " (assq-ref entry 'session)) (assq-ref entry 'launch)))
+            (items t 'launches))
   (when (and (get 'command) (not (equal? (get 'command) (get 'launch))))
     (row "Shell" (get 'command)))
   (row "Provider" (get 'provider))
@@ -170,6 +169,7 @@
     (for-each (lambda (method) (format #t "  ~a~%" method)) (items t 'methods)))
   (row "Session" (get 'program))
   (row "Action" (get 'action))
+  (row "Operation" (get 'operation))
   (row "Opens" (get 'opens))
   (row "Kernel" (get 'kernel))
   (many "Kernel methods" 'kernel-methods)
@@ -177,7 +177,6 @@
   (many "Targets" 'targets)
   (many "Firewall methods" 'firewall-methods)
   (row "Time zone" (get 'timezone))
-  (row "System source" (get 'system-source))
   (row "Input policy" (get 'input-policy))
   (row "Locale" (get 'locale))
   (for-each (lambda (rule)
@@ -223,19 +222,12 @@ Keep the strings on separate lines so Scheme and CL read the same escapes."
   (display "\nAdd --json for structured output.\n"))
 
 (define (command-entries index)
-  (filter (lambda (t) (equal? (assq-ref t 'kind) "intent")) (items index 'topics)))
+  (filter (lambda (t) (equal? (assq-ref t 'kind) "command")) (items index 'topics)))
 
 (define (command-report index)
   "List commands including built-in operations with no external entry point."
   `((host . ,(assq-ref index 'host)) (user . ,(assq-ref index 'user))
     (commands . ,(list->vector (command-entries index)))))
-
-(define (intent-report index)
-  "Keep the original external command listing for existing clients."
-  `((host . ,(assq-ref index 'host)) (user . ,(assq-ref index 'user))
-    (intents . ,(list->vector
-                 (remove (lambda (i) (equal? "native-only" (assq-ref i 'invocation)))
-                         (command-entries index))))))
 
 (define (command-plan index name value session)
   "Validate a request using only the snapshot. Return the entry and its argument.
@@ -261,6 +253,12 @@ A string result is a refusal. This function never probes or executes a service."
              (else (cons i value)))))
     (_ "ambiguous session")))
 
+(define (command-plan-report index name value session)
+  "Return a validated command and its positional argument for an MCP client."
+  (match (command-plan index name value session)
+    ((? string? reason) (error reason))
+    ((entry . argument) `((entry . ,entry) (argument . ,argument)))))
+
 (define (run-command index name value dry?)
   (match (command-plan index name value (getenv "XDG_CURRENT_DESKTOP"))
     ((? string? reason)
@@ -275,21 +273,47 @@ A string result is a refusal. This function never probes or executes a service."
                              (string-append (getcwd) "/" arg) arg)))
              (else (execl "/bin/sh" "sh" "-c" command name)))))))
 
+(define (menu-rows index session)
+  "Map exact picker rows to validated requests. Picker output is never shell code."
+  (define (rows i)
+    (let ((name (assq-ref i 'name)) (choices (items i 'choices)))
+      (filter-map
+       (lambda (value)
+         (let ((plan (command-plan index name value session)))
+           (and (pair? plan) (eq? i (car plan))
+                (not (string=? name "pick-command"))
+                (list (string-map (lambda (c) (if (char-set-contains? char-set:iso-control c) #\space c))
+                                  (string-append name (if value (string-append "  " value) "")
+                                                 "    " (assq-ref i 'description)))
+                      name value))))
+       (if (null? choices) '(#f) choices))))
+  (append-map rows (command-entries index)))
+
 (define (run-dots index args context)
   (match args
-    ((or ((or "commands" "intents")) ((or "commands" "intents") "--json"))
-     (let* ((legacy? (string=? (car args) "intents"))
-            (report ((if legacy? intent-report command-report) index)))
+    ((or ("commands") ("commands" "--json"))
+     (let ((report (command-report index)))
        (if (member "--json" args)
            (begin (scm->json (acons 'context context report) #:pretty #t) (newline))
            (for-each (lambda (i)
                        (format #t "~a  ~a  ~a  ~a~a~%" (or (assq-ref i 'program) "home")
                                (assq-ref i 'name) (assq-ref i 'provider)
                                (or (assq-ref i 'command) (assq-ref i 'unavailable))
-                               (if (or legacy? (null? (items i 'bindings))) ""
+                               (if (null? (items i 'bindings)) ""
                                    (string-append "  " (string-join (items i 'bindings) ", ")))))
-                     (items report (if legacy? 'intents 'commands))))
+                     (items report 'commands)))
        0))
+    (((and op (or "menu" "choose")))
+     (if (not (string=? context "home")) 2
+         (let ((rows (menu-rows index (getenv "XDG_CURRENT_DESKTOP"))))
+           (if (string=? op "menu")
+               (begin (for-each (lambda (row) (display (car row)) (newline)) rows) 0)
+               (let ((line (read-line)))
+                 (cond ((eof-object? line) 0)
+                       (else
+                        (match (filter (lambda (row) (string=? line (car row))) rows)
+                          (((_ name value)) (run-command index name value #f))
+                          (_ 1)))))))))
     (("run" . tail)
      (if (not (string=? context "home")) 2
           (let* ((dry? (equal? (and (pair? tail) (car tail)) "--dry-run"))

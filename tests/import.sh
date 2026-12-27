@@ -43,7 +43,7 @@ test -f "$files/.laptop"
 grep -F '%H:%M' "$files/.config/clock/format"
 dots explain editor --host laptop | grep -E 'Selected +emacs'
 dots explain '~/.config/clock/format' --host laptop | grep -F 'clock-bar component-config-files'
-sed 's/(editor emacs vim)/(editor vim emacs)/' "$root/tests/fixtures/site.scm" > site.scm
+sed 's/(editor emacs)/(editor vim)/' "$root/tests/fixtures/site.scm" > site.scm
 build tower
 test ! -e "$files/.laptop"
 dots explain editor --host tower | grep -E 'Selected +vim'

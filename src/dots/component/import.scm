@@ -28,7 +28,8 @@
 
 (define (import-catalog)
   ;; Resolve after loading the components, which use config-inputs below.
-  (list (@ (dots desktop editor emacs) emacs)
+  (list (@ (dots component application development) common-lisp)
+        (@ (dots desktop editor emacs) emacs)
         (@ (dots desktop editor vim) vim)
         (@ (dots desktop terminal wezterm) wezterm)))
 

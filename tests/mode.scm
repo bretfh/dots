@@ -1,21 +1,21 @@
-;;; guix repl tests/profile.scm. Only fake commands are on the child's PATH.
+;;; guix repl tests/mode.scm. Only fake commands are on the child's PATH.
 (add-to-load-path (string-append (getcwd) "/src"))
 (use-modules (srfi srfi-64) (srfi srfi-1) (ice-9 textual-ports)
              ((guix build utils) #:select (delete-file-recursively which))
-             (dots desktop) (dots desktop profile base) (dots desktop profile runtime)
+             (dots desktop) (dots desktop mode base) (dots desktop mode runtime)
              (dots desktop notifier mako) (dots desktop idler swayidle)
              (dots desktop lock gtklock) (dots desktop theme ef-dream))
 
 (define gaming
-  (profile (name 'gaming) (traits '(quiet awake))
+  (mode (name 'gaming) (traits '(quiet awake))
            (remaps (list (remap (name 'test) (vendor "0000") (product "0000")
                                 (device "/dev/null") (keys '()))))))
 (define d
   (desktop (theme ef-dream) (notifiers (list mako))
            (idlers (list swayidle)) (locks (list gtklock))
-           (profiles (list gaming (profile (name 'focus) (traits '(quiet)))))))
-(define plans (profile-plans d))
-(define (run . args) (run-profiles plans args))
+           (modes (list gaming (mode (name 'focus) (traits '(quiet)))))))
+(define plans (mode-plans d))
+(define (run . args) (run-modes plans args))
 
 (define stub "#!/bin/sh
 case ${0##*/}:$1 in
@@ -27,7 +27,7 @@ case ${0##*/}:$1 in
          echo default; if test -f quiet; then echo do-not-disturb; fi;;
     esac;;
   pgrep:*) test ! -f daemon-missing;;
-  herd:profile-state) if test -f remap; then echo active; else echo inactive; fi;;
+  herd:remap-state) if test -f remap; then echo active; else echo inactive; fi;;
   herd:start) echo start >> log
               if test -f fail; then exit 1; fi
               if test ! -f ignored; then touch remap; fi;;
@@ -40,34 +40,45 @@ esac
 
 (define (put file text)
   (call-with-output-file file (lambda (port) (display text port))))
-(define state "dots-profile-wayland-0")
+(define state "dots-mode-wayland-0")
 (define awake "dots-idle-wayland-0/awake-123")
 (define (selected) (car (string-tokenize (call-with-input-file state get-string-all))))
 (define (events) (call-with-input-file "log" get-string-all))
 
 (define (exercise)
-  (test-error "unhandled intent" #t (profile-plan (profile (name 'bad) (traits '(typo))) d))
+  (test-error "unhandled selection" #t (mode-plan (mode (name 'bad) (traits '(typo))) d))
   (test-error "default reserved" #t
-    (profile-plans (desktop (inherit d) (profiles (list (profile (name 'default)))))))
-  (test-error "duplicate effect" #t (profile-plan (profile (name 'bad) (traits '(quiet quiet))) d))
+    (mode-plans (desktop (inherit d) (modes (list (mode (name 'default)))))))
+  (test-error "duplicate effect" #t (mode-plan (mode (name 'bad) (traits '(quiet quiet))) d))
   (test-assert "default before first use" (run "--status"))
   (test-assert "status is read-only" (not (file-exists? ".local")))
   (test-assert "invalid selection" (not (run "../gaming")))
   (test-assert "initial login" (run "--login"))
   (let* ((missing (remap (name 'missing) (vendor "0000") (product "0000")
                          (device "/dev/input/dots-test-no-such-device") (keys '())))
-         (p (profile (name 'absent) (traits '(quiet awake)) (remaps (list missing))))
-         (bad (profile-plans (desktop (inherit d) (profiles (list p))))))
+         (p (mode (name 'absent) (traits '(quiet awake)) (remaps (list missing))))
+         (bad (mode-plans (desktop (inherit d) (modes (list p))))))
     (test-assert "missing device rejects an otherwise successful service start"
-      (not (run-profiles bad '("absent"))))
+      (not (run-modes bad '("absent"))))
     (test-assert "missing input rolls back quiet and awake before running Kanata"
       (and (equal? (events) "quiet\nloud\n") (not (file-exists? awake))
            (equal? "default" (selected))))
     (put "log" ""))
   (test-assert "optional effects are omitted only when unsupported"
     (equal? (assoc-ref plans "focus")
-            (cdr (profile-plan (mode (name 'work) (traits '(quiet))
+            (cdr (mode-plan (mode (name 'work) (traits '(quiet))
                                     (optional-traits '(unsupported))) d))))
+  (let* ((action (last (assoc-ref plans "gaming")))
+         (manual (car action))
+         (table (cons (list manual action) plans)))
+    (define (select op name) (run-modes table (list op name)))
+    (for-each
+     (lambda (first second)
+       (test-assert "direct and mode requests can be released in either order"
+         (and (select "enable" first) (select "enable" second)
+              (select "disable" first) (file-exists? "remap")
+              (select "disable" second) (not (file-exists? "remap")))))
+     (list manual "gaming") (list "gaming" manual)))
   (test-assert "shared quiet survives release of gaming"
     (and (run "enable" "gaming") (run "enable" "focus")
          (run "disable" "gaming") (equal? (selected) "focus")
@@ -76,11 +87,11 @@ esac
          (run "disable" "focus") (not (file-exists? "quiet"))))
   (put "log" "")
   (let ((sessions (list (cons "niri" plans) '("native" ("default") ("gaming" . awake)))))
-    (test-assert "reject unknown session" (not (run-session-profiles sessions '("gaming") "other")))
-    (test-assert "reject ambiguous session" (not (run-session-profiles sessions '("gaming") "niri:native")))
-    (test-assert "reject unsupported profile" (not (run-session-profiles sessions '("gaming") "Native")))
+    (test-assert "reject unknown session" (not (run-session-modes sessions '("gaming") "other")))
+    (test-assert "reject ambiguous session" (not (run-session-modes sessions '("gaming") "niri:native")))
+    (test-assert "reject unsupported mode" (not (run-session-modes sessions '("gaming") "Native")))
     (test-equal "unavailable requests leave selection alone" "default" (selected))
-    (test-assert "switch by XDG session" (run-session-profiles sessions '("gaming") "GNOME:Niri")))
+    (test-assert "switch by XDG session" (run-session-modes sessions '("gaming") "GNOME:Niri")))
   (test-equal "enter in declaration order" "quiet\nstart\n" (events))
   (test-assert "timeout paused on this display" (file-exists? awake))
   (setenv "WAYLAND_DISPLAY" "wayland-1")
@@ -126,7 +137,7 @@ esac
   (put "log" "")
   (test-assert "reset on next login" (run "--login"))
   (test-equal "new session owns idle startup" "stop\nloud\n" (events))
-  (test-equal "login resets intent" "default" (selected))
+  (test-equal "login resets selection" "default" (selected))
   (delete-file awake)
   (run "gaming")
   (test-assert "only runtime state, no Home profile tree"
@@ -140,7 +151,7 @@ esac
   (run "focus")
   (put "fail" "")
   (test-assert "leave followed by failed enter"
-    (not (run-profiles (cons (list "only-remap" (last (assoc-ref plans "gaming"))) plans)
+    (not (run-modes (cons (list "only-remap" (last (assoc-ref plans "gaming"))) plans)
                        '("only-remap"))))
   (test-assert "old effect restored" (file-exists? "quiet"))
   (test-equal "old selection restored" "focus" (selected))
@@ -169,9 +180,9 @@ esac
     (close-port one)
     (close-port two)))
 
-(define tmp (mkdtemp "/tmp/dots-profile-test-XXXXXX"))
+(define tmp (mkdtemp "/tmp/dots-mode-test-XXXXXX"))
 (define cwd (getcwd))
-(test-begin "profiles")
+(test-begin "modes")
 (define runner (test-runner-current))
 (dynamic-wind
   (lambda ()
@@ -187,5 +198,5 @@ esac
     (setenv "PATH" tmp))
   exercise
   (lambda () (chdir cwd) (delete-file-recursively tmp)))
-(test-end "profiles")
+(test-end "modes")
 (exit (zero? (test-runner-fail-count runner)))
